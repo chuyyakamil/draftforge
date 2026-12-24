@@ -15,11 +15,11 @@
   - Evaluates every legal pick/ban counterfactually to return **Top-5 Recommendations** with exact `+ΔWin%`, `Pool Squeeze`, `Counter Edge`, and coach rationale.
 - **GRID Esports GraphQL + Deterministic Bo5 Fixtures (`backend/src/grid/`)**:
   - Automatically activates `LiveGridClient` targeting `https://api-op.grid.gg/central-data/graphql` and `series-state/graphql` whenever `GRID_API_KEY` is set.
-  - Defaults to `FixtureGridClient` containing 3 complete Hard Fearless Bo5 series (`Cloud9 vs FlyQuest`, `T1 vs Gen.G`, `G2 vs Fnatic`) with 50 unique picks per 5-game series, player mastery pools, and 5/10/15/20/25-minute objective timelines.
+  - Defaults to `FixtureGridClient` containing **5 complete global 2026 Hard Fearless Bo5 series** (`Cloud9 vs FlyQuest` LTA North, `T1 vs Gen.G` LCK, `G2 vs Fnatic` LEC, `BLG vs TES` LPL, and `Cloud9 vs HLE` First Stand International) with 0 repeated picks per series, player mastery pools, and 5/10/15/20/25-minute objective timelines.
 - **Broadcast Coach War-Room UI (`web/`)**:
-  - **Tab 1 — Fearless Draft Room**: Live Win-Probability split bar, 5-factor delta strip, Blue/Red pick & ban boards, Top-5 clickable AI/Quant recommendations, searchable role-filtered champion pool, dual-team Composition Radar SVG, one-click **Game 4 Fearless Squeeze** preset, and Global Lockout Tray.
+  - **Tab 1 — Fearless Draft Room**: Live Win-Probability split bar, 5-factor delta strip, Blue/Red pick & ban boards, Top-5 clickable AI/Quant recommendations, searchable role-filtered champion pool, dual-team Composition Radar SVG, one-click **Game 4 Fearless Squeeze** & **Game 5 Silver Scrapes** presets, **Interactive Export Draft Report (Download JSON / Copy Markdown Scouting Brief)**, and Global Lockout Tray.
   - **Tab 2 — Opponent Scouting Dossier**: Automated coach brief, Gold@15 / Voidgrubs / Dragon / Side-Split / Jungle-Proximity KPIs, interactive Gold-Diff & Objective Timeline SVG chart, per-player champion pool heat table, and Game 4 Fearless vulnerability audit.
-  - **Tab 3 — JetBrains AI Workflow**: Architecture dataflow and [WORKFLOW_STORY.md](WORKFLOW_STORY.md) summary for the `$1,000` Best AI-Powered Workflow Story track.
+  - **Tab 3 — JetBrains AI Workflow**: Live architecture telemetry, 4-iteration RustRover/WebStorm + Junie workflow log, test quality gates, and [WORKFLOW_STORY.md](WORKFLOW_STORY.md) integration for the `$1,000` Best AI-Powered Workflow Story track.
   - **100% Riot IP Compliant**: Uses original geometric monograms and custom minimalist vector icons — zero copyrighted Riot art assets.
 
 ## Architecture

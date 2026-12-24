@@ -233,7 +233,12 @@ export function App() {
         ) : activeTab === 'scouting' ? (
           <ScoutingDossier dossier={dossier} champMap={champMap} />
         ) : (
-          <WorkflowStory dataMode={dataMode} gridEndpoint={gridEndpoint} />
+          <WorkflowStory
+            dataMode={dataMode}
+            gridEndpoint={gridEndpoint}
+            seriesCount={seriesList.length}
+            championCount={champions.length}
+          />
         )}
       </main>
     </div>

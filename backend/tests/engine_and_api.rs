@@ -577,7 +577,7 @@ async fn api_health_endpoint_reports_fixture_mode_and_counts() {
     let json: Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["status"], "ok");
     assert_eq!(json["mode"], "fixture_demo");
-    assert_eq!(json["series_count"], 3);
+    assert_eq!(json["series_count"], 5);
     assert_eq!(json["champion_count"], 60);
 }
 
@@ -592,7 +592,59 @@ async fn api_series_and_dossier_endpoints_return_full_scouting_report() {
     assert_eq!(res.status(), StatusCode::OK);
     let body = res.into_body().collect().await.unwrap().to_bytes();
     let list: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(list["series"].as_array().unwrap().len(), 3);
+    let series = list["series"].as_array().unwrap();
+    assert_eq!(series.len(), 5);
+
+    let ids: Vec<&str> = series.iter().map(|s| s["id"].as_str().unwrap()).collect();
+    for expected_id in [
+        "c9-fly-lcs-2026-finals",
+        "t1-geng-lck-2026-playoffs",
+        "g2-fnc-lec-2026-finals",
+        "blg-tes-lpl-2026-finals",
+        "c9-hle-firststand-2026",
+    ] {
+        assert!(
+            ids.contains(&expected_id),
+            "expected fixture series '{expected_id}', got {ids:?}"
+        );
+    }
+
+    // Verify dossiers and Game 4 Fearless presets work for newly added LPL + International series
+    for id in ["blg-tes-lpl-2026-finals", "c9-hle-firststand-2026"] {
+        let d_res = app
+            .clone()
+            .oneshot(
+                Request::get(format!("/api/series/{id}/dossier"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(d_res.status(), StatusCode::OK);
+        let d_bytes = d_res.into_body().collect().await.unwrap().to_bytes();
+        let d_json: Value = serde_json::from_slice(&d_bytes).unwrap();
+        assert_eq!(d_json["games"].as_array().unwrap().len(), 5);
+
+        let p_res = app
+            .clone()
+            .oneshot(
+                Request::get(format!("/api/draft/preset/{id}/game4-squeeze"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(p_res.status(), StatusCode::OK);
+        let p_bytes = p_res.into_body().collect().await.unwrap().to_bytes();
+        let p_json: Value = serde_json::from_slice(&p_bytes).unwrap();
+        assert_eq!(
+            p_json["evaluation"]["globally_locked"]
+                .as_array()
+                .unwrap()
+                .len(),
+            30
+        );
+    }
 
     let dossier_res = app
         .clone()

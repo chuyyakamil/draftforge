@@ -229,6 +229,97 @@ function CompRadarChart({
   );
 }
 
+function buildMarkdownScoutingBrief(
+  dossier: SeriesDossier,
+  draftState: DraftState,
+  evaluation: DraftEvaluation,
+  champMap: Map<string, Champion>,
+): string {
+  const cname = (id: string) => champMap.get(id)?.name ?? id;
+  const blueKpis =
+    dossier.team_a.team.code === draftState.blue_team
+      ? dossier.team_a.kpis
+      : dossier.team_b.kpis;
+  const redKpis =
+    dossier.team_a.team.code === draftState.red_team
+      ? dossier.team_a.kpis
+      : dossier.team_b.kpis;
+
+  const lines: string[] = [
+    `# DraftForge Scouting & Fearless Draft Brief`,
+    ``,
+    `- **Series:** ${dossier.summary.team_a_name} (${dossier.summary.team_a_code}) vs ${dossier.summary.team_b_name} (${dossier.summary.team_b_code}) · ${dossier.summary.tournament}`,
+    `- **Format / Patch:** ${dossier.summary.format} · Patch ${dossier.summary.patch}`,
+    `- **Active Board:** Game ${draftState.game_number} / 5 (${evaluation.is_complete ? 'Draft Complete 20/20' : `Step ${evaluation.step}/20 — ${evaluation.current_turn?.label ?? ''}`})`,
+    `- **Global Fearless Lockout:** ${evaluation.globally_locked.length} champions depleted (${evaluation.fearless_depletion_pct.toFixed(1)}%)`,
+    ``,
+    `## Bayesian Win Probability & Factor Attribution`,
+    ``,
+    `| Side | Team | Projected Win% | Meta Δ | Matchup Δ | Synergy Δ | Mastery Δ | Pool Squeeze Δ |`,
+    `| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |`,
+    `| Blue | **${draftState.blue_team}** | **${evaluation.blue_win_prob.toFixed(1)}%** | ${fmtSigned(evaluation.breakdown.base_meta_delta)} | ${fmtSigned(evaluation.breakdown.matchup_delta)} | ${fmtSigned(evaluation.breakdown.synergy_delta)} | ${fmtSigned(evaluation.breakdown.mastery_delta)} | ${fmtSigned(evaluation.breakdown.fearless_squeeze_delta)} |`,
+    `| Red | **${draftState.red_team}** | **${evaluation.red_win_prob.toFixed(1)}%** | ${fmtSigned(-evaluation.breakdown.base_meta_delta)} | ${fmtSigned(-evaluation.breakdown.matchup_delta)} | ${fmtSigned(-evaluation.breakdown.synergy_delta)} | ${fmtSigned(-evaluation.breakdown.mastery_delta)} | ${fmtSigned(-evaluation.breakdown.fearless_squeeze_delta)} |`,
+    ``,
+    `## Current Draft State`,
+    ``,
+    `- **${draftState.blue_team} Bans:** ${draftState.blue_bans.length ? draftState.blue_bans.map(cname).join(', ') : 'None'}`,
+    `- **${draftState.red_team} Bans:** ${draftState.red_bans.length ? draftState.red_bans.map(cname).join(', ') : 'None'}`,
+    ``,
+    `| Slot | ${draftState.blue_team} (Blue) | Comfort | ${draftState.red_team} (Red) | Comfort |`,
+    `| :--- | :--- | ---: | :--- | ---: |`,
+  ];
+
+  for (let i = 0; i < 5; i += 1) {
+    const b = evaluation.blue_assigned[i];
+    const r = evaluation.red_assigned[i];
+    const bCell = b ? `${b.champion_name} (${b.role}${b.player_handle ? ` · ${b.player_handle}` : ''})` : '—';
+    const bComf = b && b.comfort !== null ? `${Math.round(b.comfort * 100)}%` : '—';
+    const rCell = r ? `${r.champion_name} (${r.role}${r.player_handle ? ` · ${r.player_handle}` : ''})` : '—';
+    const rComf = r && r.comfort !== null ? `${Math.round(r.comfort * 100)}%` : '—';
+    lines.push(`| #${i + 1} | ${bCell} | ${bComf} | ${rCell} | ${rComf} |`);
+  }
+
+  lines.push(
+    ``,
+    `## Composition Identity & Damage Split`,
+    ``,
+    `- **${draftState.blue_team}:** ${Math.round(evaluation.blue_radar.ap_ratio * 100)}% AP / ${Math.round(evaluation.blue_radar.ad_ratio * 100)}% AD · Engage ${Math.round(evaluation.blue_radar.engage)} · Frontline ${Math.round(evaluation.blue_radar.frontline)} · Scaling ${Math.round(evaluation.blue_radar.scaling)}`,
+    `- **${draftState.red_team}:** ${Math.round(evaluation.red_radar.ap_ratio * 100)}% AP / ${Math.round(evaluation.red_radar.ad_ratio * 100)}% AD · Engage ${Math.round(evaluation.red_radar.engage)} · Frontline ${Math.round(evaluation.red_radar.frontline)} · Scaling ${Math.round(evaluation.red_radar.scaling)}`,
+  );
+
+  if (evaluation.recommendations.length > 0 && !evaluation.is_complete) {
+    lines.push(
+      ``,
+      `## Top-5 Quantitative Recommendations (${evaluation.current_turn?.label ?? 'Next Action'})`,
+      ``,
+      `| # | Champion | Role | ΔWin% | Squeeze | Counter | Rationale |`,
+      `| ---: | :--- | :--- | ---: | ---: | ---: | :--- |`,
+    );
+    for (const rec of evaluation.recommendations) {
+      lines.push(
+        `| ${rec.rank} | **${rec.champion_name}** | ${rec.primary_role} | ${rec.delta_win_prob >= 0 ? '+' : ''}${rec.delta_win_prob.toFixed(1)}% | ${rec.pool_squeeze_score.toFixed(0)} | ${rec.counter_edge >= 0 ? '+' : ''}${rec.counter_edge.toFixed(1)}% | ${rec.rationale} |`,
+      );
+    }
+  }
+
+  if (evaluation.pool_squeeze_alerts.length > 0) {
+    lines.push(``, `## Active Fearless Pool Squeeze Alerts`, ``);
+    for (const alert of evaluation.pool_squeeze_alerts) {
+      lines.push(`- **[${alert.severity}] ${alert.team_code} ${alert.player_handle} (${alert.role}):** ${alert.message}`);
+    }
+  }
+
+  lines.push(
+    ``,
+    `## Series Macro Telemetry Snapshot`,
+    ``,
+    `- **${blueKpis.team_code}:** GD@15 ${blueKpis.gold_diff_15_avg >= 0 ? '+' : ''}${Math.round(blueKpis.gold_diff_15_avg)}g · 1st Grubs ${Math.round(blueKpis.first_grubs_rate * 100)}% · 1st Dragon ${Math.round(blueKpis.first_dragon_rate * 100)}% · Baron ${Math.round(blueKpis.baron_control_rate * 100)}% · Vision ${blueKpis.vision_score_per_min.toFixed(2)}/m`,
+    `- **${redKpis.team_code}:** GD@15 ${redKpis.gold_diff_15_avg >= 0 ? '+' : ''}${Math.round(redKpis.gold_diff_15_avg)}g · 1st Grubs ${Math.round(redKpis.first_grubs_rate * 100)}% · 1st Dragon ${Math.round(redKpis.first_dragon_rate * 100)}% · Baron ${Math.round(redKpis.baron_control_rate * 100)}% · Vision ${redKpis.vision_score_per_min.toFixed(2)}/m`,
+  );
+
+  return lines.join('\n');
+}
+
 export function DraftRoom({
   dossier,
   champions,
@@ -247,6 +338,78 @@ export function DraftRoom({
 }: DraftRoomProps) {
   const [roleFilter, setRoleFilter] = useState<'ALL' | Role>('ALL');
   const [search, setSearch] = useState('');
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
+
+  const flashExportStatus = (msg: string) => {
+    setExportStatus(msg);
+    window.setTimeout(() => {
+      setExportStatus((cur) => (cur === msg ? null : cur));
+    }, 2400);
+  };
+
+  const handleDownloadJsonReport = () => {
+    const payload = {
+      tool: 'DraftForge',
+      exported_at: new Date().toISOString(),
+      series: dossier.summary,
+      draft_state: draftState,
+      evaluation,
+      macro_kpis: {
+        team_a: dossier.team_a.kpis,
+        team_b: dossier.team_b.kpis,
+      },
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `draftforge-${draftState.series_id}-game${draftState.game_number}.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    flashExportStatus('JSON Report Downloaded');
+  };
+
+  const handleCopyMarkdownBrief = async () => {
+    const markdown = buildMarkdownScoutingBrief(dossier, draftState, evaluation, champMap);
+    let copied = false;
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(markdown);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+    if (!copied) {
+      const ta = document.createElement('textarea');
+      ta.value = markdown;
+      ta.setAttribute('readonly', 'true');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        copied = document.execCommand('copy');
+      } catch {
+        copied = false;
+      }
+      document.body.removeChild(ta);
+    }
+    if (copied) {
+      flashExportStatus('Markdown Brief Copied');
+    } else {
+      const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `draftforge-${draftState.series_id}-game${draftState.game_number}-brief.md`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      flashExportStatus('Markdown Brief Downloaded');
+    }
+  };
 
   const lockedSet = useMemo(
     () => new Set(evaluation.globally_locked),
@@ -356,6 +519,22 @@ export function DraftRoom({
               disabled={evaluation.is_complete || busy}
             >
               Sim To Finish
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={handleDownloadJsonReport}
+              title="Download structured JSON snapshot of current draft evaluation, recommendations, and macro KPIs"
+            >
+              Export JSON
+            </button>
+            <button
+              type="button"
+              className="btn btn-gold"
+              onClick={handleCopyMarkdownBrief}
+              title="Copy a coach-ready Markdown scouting & draft brief to clipboard"
+            >
+              {exportStatus ?? 'Copy MD Brief'}
             </button>
           </div>
         </div>
