@@ -1,0 +1,32 @@
+[package]
+name = "draftforge-server"
+version = "0.1.0"
+edition = "2024"
+description = "DraftForge — Quantitative League of Legends Fearless Draft Bo5 & Macro Scouting Engine powered by GRID Esports data"
+license = "MIT"
+repository = "https://github.com/chuyyakamil/draftforge"
+homepage = "https://draftforge.kamilsolutions.live"
+
+[lib]
+name = "draftforge_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "draftforge-server"
+path = "src/main.rs"
+
+[dependencies]
+async-trait = "0.1"
+axum = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tokio = { version = "1.48", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
