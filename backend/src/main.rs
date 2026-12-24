@@ -38,19 +38,23 @@ async fn main() {
     let endpoint = grid.endpoint().to_string();
     let web_dist = locate_web_dist();
 
+    let host: std::net::IpAddr = std::env::var("HOST")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or_else(|| std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED));
     let port: u16 = std::env::var("PORT")
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(8790);
 
     let router = build_router(AppState { grid }, web_dist.clone());
-    let addr = SocketAddr::from(([0, 0, 0, 0], port));
+    let addr = SocketAddr::new(host, port);
     let listener = TcpListener::bind(addr)
         .await
         .expect("failed to bind TCP listener");
 
     info!(
-        "DraftForge server listening on http://127.0.0.1:{port} | mode={mode:?} | grid={endpoint} | web_dist={:?}",
+        "DraftForge server listening on http://{addr} | mode={mode:?} | grid={endpoint} | web_dist={:?}",
         web_dist
     );
 
