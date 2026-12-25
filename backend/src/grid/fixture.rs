@@ -364,7 +364,12 @@ fn build_c9_vs_fly_series() -> SeriesData {
                     "Ocean Drake",
                     "Kalista/Renata bot prio converts first dragon",
                 ),
-                ev(14, Blue, "Rift Herald", "C9 cracks mid T1 turret at 15:10"),
+                ev(
+                    14,
+                    Blue,
+                    "Rift Herald",
+                    "C9 secures Rift Herald at 14:00 (leads to mid T1 turret)",
+                ),
                 ev(
                     23,
                     Blue,
@@ -629,7 +634,7 @@ fn build_c9_vs_fly_series() -> SeriesData {
 
     SeriesData {
         id: "c9-fly-lcs-2026-finals".to_string(),
-        tournament: "LTA North 2026 Split Finals".to_string(),
+        tournament: "Synthetic demo series, LTA North teams".to_string(),
         patch: "26.4".to_string(),
         date: "2026-11-15".to_string(),
         format: "Bo5 Hard Fearless".to_string(),
@@ -1092,7 +1097,7 @@ fn build_t1_vs_geng_series() -> SeriesData {
 
     SeriesData {
         id: "t1-geng-lck-2026-playoffs".to_string(),
-        tournament: "LCK 2026 Playoffs Upper Final".to_string(),
+        tournament: "Synthetic demo series, LCK teams".to_string(),
         patch: "26.4".to_string(),
         date: "2026-11-22".to_string(),
         format: "Bo5 Hard Fearless".to_string(),
@@ -1496,7 +1501,7 @@ fn build_g2_vs_fnc_series() -> SeriesData {
 
     SeriesData {
         id: "g2-fnc-lec-2026-finals".to_string(),
-        tournament: "LEC 2026 Spring Finals".to_string(),
+        tournament: "Synthetic demo series, LEC teams".to_string(),
         patch: "26.4".to_string(),
         date: "2026-11-29".to_string(),
         format: "Bo5 Hard Fearless".to_string(),
@@ -1976,7 +1981,7 @@ fn build_blg_vs_tes_series() -> SeriesData {
                     25,
                     Blue,
                     "Baron Nashor",
-                    "knight 3-man Scatter the Weak seals LPL title 3-2",
+                    "knight 3-man Scatter the Weak seals the series 3-2",
                 ),
             ],
             first_grubs_side: Blue,
@@ -1992,7 +1997,7 @@ fn build_blg_vs_tes_series() -> SeriesData {
 
     SeriesData {
         id: "blg-tes-lpl-2026-finals".to_string(),
-        tournament: "LPL 2026 Split Finals".to_string(),
+        tournament: "Synthetic demo series, LPL teams".to_string(),
         patch: "26.4".to_string(),
         date: "2026-12-06".to_string(),
         format: "Bo5 Hard Fearless".to_string(),
@@ -2356,7 +2361,7 @@ fn build_c9_vs_hle_series() -> SeriesData {
                     20,
                     Blue,
                     "Baron Nashor",
-                    "HLE dive comp closes in 29:24 to reach match point",
+                    "HLE dive comp turns Baron into a 29:24 win and match point",
                 ),
             ],
             first_grubs_side: Blue,
@@ -2467,7 +2472,7 @@ fn build_c9_vs_hle_series() -> SeriesData {
                     26,
                     Blue,
                     "Baron Nashor",
-                    "Zeus Jax flank seals 3-2 First Stand",
+                    "Zeus Jax flank seals the series 3-2",
                 ),
             ],
             first_grubs_side: Red,
@@ -2483,7 +2488,7 @@ fn build_c9_vs_hle_series() -> SeriesData {
 
     SeriesData {
         id: "c9-hle-firststand-2026".to_string(),
-        tournament: "First Stand 2026 International Bo5".to_string(),
+        tournament: "Synthetic demo series, LTA North and LCK teams".to_string(),
         patch: "26.4".to_string(),
         date: "2026-12-14".to_string(),
         format: "Bo5 Hard Fearless".to_string(),

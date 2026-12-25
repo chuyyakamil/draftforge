@@ -8,3 +8,7 @@ export function sentenceCase(value: string): string {
   const lower = value.replace(/_/g, ' ').toLowerCase();
   return lower.charAt(0).toUpperCase() + lower.slice(1);
 }
+
+export function rate(pct: number, count: number, total: number): string {
+  return total === 0 ? 'n/a' : `${pct.toFixed(0)}% (${count}/${total})`;
+}

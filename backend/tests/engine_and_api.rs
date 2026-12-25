@@ -823,3 +823,58 @@ fn prior_game_lockout_ignores_future_game_entries() {
     assert!(eval.legal_champions.contains(&"gnar".to_string()));
     assert!(!eval.legal_champions.contains(&"ksante".to_string()));
 }
+
+#[tokio::test]
+async fn kpi_counts_match_their_percentages() {
+    let client = FixtureGridClient::new();
+    for summary in client.list_series().await.unwrap() {
+        let series = client.get_series(&summary.id).await.unwrap();
+        let dossier =
+            build_series_dossier(&series, draftforge_server::domain::DataMode::FixtureDemo);
+        for k in [&dossier.team_a.kpis, &dossier.team_b.kpis] {
+            for (pct, count, total) in [
+                (
+                    k.gold_lead_15_win_rate,
+                    k.gold_lead_15_wins,
+                    k.gold_lead_15_games,
+                ),
+                (k.first_grubs_rate, k.first_grubs_takes, k.games_analyzed),
+                (
+                    k.first_grubs_win_conversion,
+                    k.first_grubs_wins,
+                    k.first_grubs_takes,
+                ),
+                (k.first_dragon_rate, k.first_dragon_takes, k.games_analyzed),
+                (
+                    k.first_dragon_win_conversion,
+                    k.first_dragon_wins,
+                    k.first_dragon_takes,
+                ),
+                (k.baron_control_rate, k.barons_taken, k.barons_total),
+                (k.blue_side_win_rate, k.blue_side_wins, k.blue_side_games),
+                (k.red_side_win_rate, k.red_side_wins, k.red_side_games),
+            ] {
+                let expected = if total == 0 {
+                    0.0
+                } else {
+                    count as f64 / total as f64 * 100.0
+                };
+                assert!((pct - expected).abs() < 0.06, "{pct} vs {count}/{total}");
+            }
+            assert_eq!(k.blue_side_games + k.red_side_games, k.games_analyzed);
+        }
+    }
+}
+
+#[tokio::test]
+async fn fixture_series_are_labeled_synthetic() {
+    let client = FixtureGridClient::new();
+    for summary in client.list_series().await.unwrap() {
+        assert!(
+            summary.tournament.starts_with("Synthetic demo series"),
+            "{} has tournament label {}",
+            summary.id,
+            summary.tournament
+        );
+    }
+}

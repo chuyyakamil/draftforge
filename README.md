@@ -21,14 +21,14 @@ Open http://127.0.0.1:8790. The Rust server serves both the API and the built fr
 | :--- | :--- | :--- |
 | `PORT` | `8790` | HTTP port |
 | `HOST` | `0.0.0.0` | Bind address |
-| `GRID_API_KEY` | unset | Switches from bundled fixtures to the GRID GraphQL API |
+| `GRID_API_KEY` | unset | Switches from synthetic fixtures to the GRID GraphQL API |
 | `DRAFTFORGE_WEB_DIR` | `web/dist` | Location of the built frontend |
 
 `GRID_CENTRAL_DATA_URL` and `GRID_SERIES_STATE_URL` override the GRID endpoints.
 
 ## Data
 
-Without a GRID key the app uses five bundled Bo5 fixtures: C9 vs FLY, T1 vs GEN, G2 vs FNC, BLG vs TES and C9 vs HLE. Each has rosters, champion pools, drafts, objective events and gold at 5-minute intervals. The fixtures are demo data, not official match records. The header shows which source is active.
+Without a GRID key the app uses five synthetic Bo5 fixtures: C9 vs FLY, T1 vs GEN, G2 vs FNC, BLG vs TES and C9 vs HLE. Each has rosters, champion pools, drafts, objective events and gold at 5-minute intervals. The team and player names are real, but the results and stats are made up. The header shows which source is active.
 
 With `GRID_API_KEY` set, `LiveGridClient` reads series from GRID Central Data and draft state from Series State. Both clients implement the same `GridClient` trait.
 
@@ -89,9 +89,9 @@ cd ../web
 bun run build
 ```
 
-The 22 Rust tests cover turn order, lockouts, role assignment, model symmetry and monotonicity, GRID response parsing, fixture integrity and the HTTP routes. One plays the top recommendation from every preset in every series through to a finished draft. `bun run build` type-checks the frontend before bundling.
+The 24 Rust tests cover turn order, lockouts, role assignment, model symmetry and monotonicity, GRID response parsing, fixture integrity and the HTTP routes. One plays the top recommendation from every preset in every series through to a finished draft. `bun run build` type-checks the frontend before bundling.
 
-[WORKFLOW_STORY.md](WORKFLOW_STORY.md) describes how the project was built with RustRover, WebStorm and Junie.
+[WORKFLOW_STORY.md](WORKFLOW_STORY.md) maps each part of the code to its checks and explains how to run them in RustRover and WebStorm.
 
 ## License
 

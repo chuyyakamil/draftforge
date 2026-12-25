@@ -61,7 +61,7 @@ export function TopBar({
       </select>
 
       <span className="data-source">
-        {dataMode === 'live_grid' ? 'Data: GRID live' : 'Data: bundled fixtures'}
+        {dataMode === 'live_grid' ? 'Data: GRID live' : 'Demo data (synthetic fixtures, not live stats)'}
       </span>
     </header>
   );

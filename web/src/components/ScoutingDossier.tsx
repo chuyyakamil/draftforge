@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Champion, RolePick, SeriesDossier } from '../api/client';
-import { sentenceCase, signed } from '../format';
+import { rate, sentenceCase, signed } from '../format';
 import { ChampEmblem } from './ChampEmblem';
 import { formatDuration, GoldTimeline } from './GoldTimeline';
 import { RoleIcon } from './RoleIcon';
@@ -58,22 +58,22 @@ export function ScoutingDossier({ dossier, champMap }: ScoutingDossierProps) {
           <div className="label">Gold@15, average</div>
           <div className="kpi-value">{signed(kpis.gold_diff_15_avg, 0)}</div>
           <div className="small muted">
-            Wins <span className="num">{pct(kpis.gold_lead_15_win_rate)}</span> when ahead
+            Wins <span className="num">{rate(kpis.gold_lead_15_win_rate, kpis.gold_lead_15_wins, kpis.gold_lead_15_games)}</span> when ahead
           </div>
         </div>
         <div className="kpi">
           <div className="label">First Voidgrubs</div>
-          <div className="kpi-value">{pct(kpis.first_grubs_rate)}</div>
+          <div className="kpi-value">{rate(kpis.first_grubs_rate, kpis.first_grubs_takes, kpis.games_analyzed)}</div>
           <div className="small muted">
-            Wins <span className="num">{pct(kpis.first_grubs_win_conversion)}</span> of those
+            Wins <span className="num">{rate(kpis.first_grubs_win_conversion, kpis.first_grubs_wins, kpis.first_grubs_takes)}</span> of those
           </div>
         </div>
         <div className="kpi">
           <div className="label">First dragon</div>
-          <div className="kpi-value">{pct(kpis.first_dragon_rate)}</div>
+          <div className="kpi-value">{rate(kpis.first_dragon_rate, kpis.first_dragon_takes, kpis.games_analyzed)}</div>
           <div className="small muted">
-            Wins <span className="num">{pct(kpis.first_dragon_win_conversion)}</span>, Baron{' '}
-            <span className="num">{pct(kpis.baron_control_rate)}</span>
+            Wins <span className="num">{rate(kpis.first_dragon_win_conversion, kpis.first_dragon_wins, kpis.first_dragon_takes)}</span>, Barons{' '}
+            <span className="num">{rate(kpis.baron_control_rate, kpis.barons_taken, kpis.barons_total)}</span>
           </div>
         </div>
         <div className="kpi">
@@ -84,7 +84,15 @@ export function ScoutingDossier({ dossier, champMap }: ScoutingDossierProps) {
             <span className="t-red">{pct(kpis.red_side_win_rate)}</span>
           </div>
           <div className="small muted">
-            Average game <span className="num">{kpis.avg_game_duration_min.toFixed(1)}</span> min
+            Won{' '}
+            <span className="num">
+              {kpis.blue_side_wins}/{kpis.blue_side_games}
+            </span>{' '}
+            blue,{' '}
+            <span className="num">
+              {kpis.red_side_wins}/{kpis.red_side_games}
+            </span>{' '}
+            red. Average game <span className="num">{kpis.avg_game_duration_min.toFixed(1)}</span> min
           </div>
         </div>
         <div className="kpi">

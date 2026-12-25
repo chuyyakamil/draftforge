@@ -175,9 +175,12 @@ p {
 }
 
 .data-source {
-  color: var(--ink-2);
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  color: var(--ink);
   font-size: 12px;
-  white-space: nowrap;
+  font-weight: 500;
 }
 
 .main-content,

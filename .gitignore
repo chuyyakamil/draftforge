@@ -3,5 +3,6 @@
 /web/dist/
 .env
 .env.local
+.idea/
 .DS_Store
 *.log

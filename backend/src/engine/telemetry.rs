@@ -165,6 +165,18 @@ pub fn compute_macro_kpis(series: &SeriesData, team_code: &str) -> MacroKpis {
         vision_score_per_min: round2(vision_sum / n),
         jg_prox_top_10m: round1(jg_top_sum / n),
         jg_prox_bot_10m: round1(jg_bot_sum / n),
+        gold_lead_15_wins: ahead_15_wins,
+        gold_lead_15_games: ahead_15_games,
+        first_grubs_takes,
+        first_grubs_wins,
+        first_dragon_takes,
+        first_dragon_wins,
+        barons_taken: team_barons as usize,
+        barons_total: total_barons_series as usize,
+        blue_side_wins: blue_wins,
+        blue_side_games: blue_games,
+        red_side_wins: red_wins,
+        red_side_games: red_games,
     }
 }
 
@@ -231,12 +243,14 @@ fn generate_coach_brief(
         ""
     };
     brief.push(format!(
-        "{} averages {g15_sign}{:.0} gold at 15 and wins {:.0}% of games when ahead there. They take first Voidgrubs in {:.0}% of games and win {:.0}% of those.",
+        "{} averages {g15_sign}{:.0} gold at 15 and won {} of {} games when ahead there. They took first Voidgrubs in {} of {} games and won {} of those.",
         team.code,
         kpis.gold_diff_15_avg,
-        kpis.gold_lead_15_win_rate,
-        kpis.first_grubs_rate,
-        kpis.first_grubs_win_conversion
+        kpis.gold_lead_15_wins,
+        kpis.gold_lead_15_games,
+        kpis.first_grubs_takes,
+        kpis.games_analyzed,
+        kpis.first_grubs_wins
     ));
 
     // 2. Jungle proximity & vision identity
@@ -257,14 +271,14 @@ fn generate_coach_brief(
         )
     };
     brief.push(format!(
-        "{}'s jungler {}. Vision score is {:.2} per minute and Baron control {:.0}%.",
-        team.code, pathing_bias, kpis.vision_score_per_min, kpis.baron_control_rate
+        "{}'s jungler {}. Vision score is {:.2} per minute and Barons taken: {} of {}.",
+        team.code, pathing_bias, kpis.vision_score_per_min, kpis.barons_taken, kpis.barons_total
     ));
 
     // 3. Side selection split
     brief.push(format!(
-        "Win rate is {:.0}% on blue side and {:.0}% on red side. Average game length is {:.1} minutes.",
-        kpis.blue_side_win_rate, kpis.red_side_win_rate, kpis.avg_game_duration_min
+        "They won {} of {} games on blue side and {} of {} on red side. Average game length is {:.1} minutes.",
+        kpis.blue_side_wins, kpis.blue_side_games, kpis.red_side_wins, kpis.red_side_games, kpis.avg_game_duration_min
     ));
 
     // 4. Highest-leverage Fearless Game 4-5 squeeze target

@@ -9,7 +9,7 @@ interface WorkflowStoryProps {
 
 const ITERATIONS = [
   {
-    ide: 'RustRover + Junie',
+    ide: 'RustRover, backend/',
     title: 'Fearless state machine and role assignment',
     goal: 'Implement the 20-step tournament turn order, lock every pick for the rest of the series, and assign five picks to five roles when champions can flex.',
     artifact: 'backend/src/engine/fearless.rs',
@@ -17,7 +17,7 @@ const ITERATIONS = [
       'Aurora and Azir resolve to Top and Mid. Kalista and Jinx are both Bot only, so the API returns 400 ROLE_CONFLICT.',
   },
   {
-    ide: 'RustRover + Junie',
+    ide: 'RustRover, backend/',
     title: 'Win probability and pool squeeze',
     goal: 'Score a draft from five visible factors: meta prior, lane matchup, composition synergy, player mastery and Fearless pool squeeze.',
     artifact: 'backend/src/engine/bayesian.rs',
@@ -25,17 +25,17 @@ const ITERATIONS = [
       'Swapping sides gives probabilities that sum to 100%. Poppy scores above Lee Sin into Vi. A single-damage-type composition is penalized. Squeeze rises when an opponent loses comfort picks.',
   },
   {
-    ide: 'RustRover + Junie',
+    ide: 'RustRover, backend/',
     title: 'GRID client and offline fixtures',
-    goal: 'Put GRID Central Data and Series State behind one GridClient trait, with bundled series for development without an API key.',
+    goal: 'Put GRID Central Data and Series State behind one GridClient trait, with synthetic series for development without an API key.',
     artifact: 'backend/src/grid/{graphql,live,fixture}.rs',
     check:
       'A test walks every fixture series and fails if any champion is picked twice in the same series.',
   },
   {
-    ide: 'WebStorm + Junie',
+    ide: 'WebStorm, web/',
     title: 'Coach interface and exports',
-    goal: 'Mirror the Rust response types in TypeScript, draw the composition radar and gold timeline as SVG, and export the board as JSON or Markdown.',
+    goal: 'Match the Rust response types with handwritten TypeScript types, draw the composition radar and gold timeline as SVG, and export the board as JSON or Markdown.',
     artifact: 'web/src/components/, web/src/brief.ts',
     check: 'tsc --noEmit passes and the Vite build is served by the Axum binary.',
   },
@@ -43,8 +43,8 @@ const ITERATIONS = [
 
 const CHECKS = [
   ['cargo fmt --all --check', 'Rust formatting'],
-  ['cargo clippy --all-targets -- -D warnings', 'Rust lints, with warnings as errors'],
-  ['cargo test --workspace', '22 tests: draft rules, model invariants, GraphQL parsing, HTTP routes'],
+  ['cargo clippy --workspace --all-targets -- -D warnings', 'Rust lints, with warnings as errors'],
+  ['cargo test --workspace', '24 tests: draft rules, model invariants, fixtures, GraphQL parsing, HTTP routes'],
   ['bun run build', 'TypeScript check, then the production bundle'],
 ];
 
@@ -66,21 +66,25 @@ export function WorkflowStory({
   return (
     <div className="stack">
       <section className="panel">
-        <h2>How DraftForge was built with RustRover, WebStorm and Junie</h2>
+        <h2>DraftForge in RustRover and WebStorm</h2>
         <p className="lede">
-          Each step gave Junie one goal and one file, then checked the result with a test before
-          moving on. The full write-up is in WORKFLOW_STORY.md.
+          Open backend/ in RustRover and web/ in WebStorm. Each step below has one goal, a small set
+          of files and a check you can run. The full write-up is in WORKFLOW_STORY.md.
+        </p>
+        <p className="lede">
+          .idea/ is gitignored and the repo has no Junie logs, so treat this as a run-ready
+          checklist, not a record of IDE sessions.
         </p>
         <p className="lede">
           This server has <span className="num">{seriesCount}</span> series and{' '}
           <span className="num">{championCount}</span> champions loaded from{' '}
-          {dataMode === 'live_grid' ? gridEndpoint : 'bundled fixtures'}.
+          {dataMode === 'live_grid' ? gridEndpoint : 'synthetic demo fixtures'}.
         </p>
       </section>
 
       <section className="panel" aria-labelledby="steps-title">
         <div className="panel-head">
-          <h2 id="steps-title">Four iterations</h2>
+          <h2 id="steps-title">Four steps</h2>
         </div>
         <ol className="steps">
           {ITERATIONS.map((it, idx) => (
@@ -108,7 +112,7 @@ export function WorkflowStory({
       <div className="two-col">
         <section className="panel" aria-labelledby="checks-title">
           <div className="panel-head">
-            <h2 id="checks-title">Checks run after each iteration</h2>
+            <h2 id="checks-title">Checks to run</h2>
           </div>
           <table className="table stack-table">
             <tbody>

@@ -101,6 +101,18 @@ export interface MacroKpis {
   vision_score_per_min: number;
   jg_prox_top_10m: number;
   jg_prox_bot_10m: number;
+  gold_lead_15_wins: number;
+  gold_lead_15_games: number;
+  first_grubs_takes: number;
+  first_grubs_wins: number;
+  first_dragon_takes: number;
+  first_dragon_wins: number;
+  barons_taken: number;
+  barons_total: number;
+  blue_side_wins: number;
+  blue_side_games: number;
+  red_side_wins: number;
+  red_side_games: number;
 }
 
 export interface FearlessVulnerability {

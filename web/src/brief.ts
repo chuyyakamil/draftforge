@@ -7,7 +7,7 @@ import type {
   MacroKpis,
   SeriesDossier,
 } from './api/client';
-import { sentenceCase, signed } from './format';
+import { rate, sentenceCase, signed } from './format';
 
 const pickCell = (p?: AssignedPick) =>
   p ? `${p.champion_name} (${p.role}${p.player_handle ? `, ${p.player_handle}` : ''})` : 'Open';
@@ -20,7 +20,7 @@ const compLine = (code: string, r: CompositionRadar) =>
 
 // KPI rates already arrive as 0-100.
 const macroLine = (k: MacroKpis) =>
-  `- ${k.team_code}: ${signed(k.gold_diff_15_avg, 0)} gold at 15, first Voidgrubs ${k.first_grubs_rate.toFixed(0)}%, first dragon ${k.first_dragon_rate.toFixed(0)}%, Baron ${k.baron_control_rate.toFixed(0)}%, vision ${k.vision_score_per_min.toFixed(2)}/min`;
+  `- ${k.team_code}: ${signed(k.gold_diff_15_avg, 0)} gold at 15, first Voidgrubs ${rate(k.first_grubs_rate, k.first_grubs_takes, k.games_analyzed)}, first dragon ${rate(k.first_dragon_rate, k.first_dragon_takes, k.games_analyzed)}, Barons ${rate(k.baron_control_rate, k.barons_taken, k.barons_total)}, vision ${k.vision_score_per_min.toFixed(2)}/min`;
 
 export function buildMarkdownBrief(
   dossier: SeriesDossier,
@@ -50,7 +50,7 @@ export function buildMarkdownBrief(
     '',
     `- Series: ${summary.team_a_name} vs ${summary.team_b_name}, ${summary.tournament}`,
     `- Format: ${summary.format}, patch ${summary.patch}`,
-    `- Data: ${dossier.data_mode === 'live_grid' ? 'GRID live' : 'bundled fixture'}`,
+    `- Data: ${dossier.data_mode === 'live_grid' ? 'GRID live' : 'synthetic demo fixture, not live stats'}`,
     `- Board: ${progress}`,
     `- Fearless lockout: ${evaluation.globally_locked.length} champions (${evaluation.fearless_depletion_pct.toFixed(1)}% of the catalog)`,
     '',

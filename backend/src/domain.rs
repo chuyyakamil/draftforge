@@ -282,6 +282,19 @@ pub struct MacroKpis {
     pub vision_score_per_min: f64,
     pub jg_prox_top_10m: f64,
     pub jg_prox_bot_10m: f64,
+    // Counts behind the percentages above
+    pub gold_lead_15_wins: usize,
+    pub gold_lead_15_games: usize,
+    pub first_grubs_takes: usize,
+    pub first_grubs_wins: usize,
+    pub first_dragon_takes: usize,
+    pub first_dragon_wins: usize,
+    pub barons_taken: usize,
+    pub barons_total: usize,
+    pub blue_side_wins: usize,
+    pub blue_side_games: usize,
+    pub red_side_wins: usize,
+    pub red_side_games: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
