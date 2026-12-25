@@ -15,11 +15,12 @@ fn locate_web_dist() -> Option<PathBuf> {
             return Some(p);
         }
     }
-    let candidates = [
-        PathBuf::from("web/dist"),
-        PathBuf::from("../web/dist"),
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../web/dist"),
-    ];
+    let mut candidates = vec![PathBuf::from("web/dist"), PathBuf::from("../web/dist")];
+    if let Ok(exe) = std::env::current_exe() {
+        for ancestor in exe.ancestors().skip(1).take(5) {
+            candidates.push(ancestor.join("web/dist"));
+        }
+    }
     candidates
         .into_iter()
         .find(|p| p.join("index.html").is_file())

@@ -231,7 +231,7 @@ fn generate_coach_brief(
         ""
     };
     brief.push(format!(
-        "Early Tempo: {} averages {g15_sign}{:.0}g @15m ({:.0}% lead conversion) and secures First Voidgrubs in {:.0}% of games ({:.0}% win conv).",
+        "{} averages {g15_sign}{:.0} gold at 15 and wins {:.0}% of games when ahead there. They take first Voidgrubs in {:.0}% of games and win {:.0}% of those.",
         team.code,
         kpis.gold_diff_15_avg,
         kpis.gold_lead_15_win_rate,
@@ -242,28 +242,28 @@ fn generate_coach_brief(
     // 2. Jungle proximity & vision identity
     let pathing_bias = if kpis.jg_prox_top_10m > kpis.jg_prox_bot_10m + 2.0 {
         format!(
-            "strong topside pathing ({:.0}% top vs {:.0}% bot @10m) to stack Voidgrubs",
+            "paths toward top ({:.0}% top, {:.0}% bot by 10 minutes)",
             kpis.jg_prox_top_10m, kpis.jg_prox_bot_10m
         )
     } else if kpis.jg_prox_bot_10m > kpis.jg_prox_top_10m + 2.0 {
         format!(
-            "heavy botside pathing ({:.0}% bot vs {:.0}% top @10m) prioritizing dragon stacking",
+            "paths toward bot ({:.0}% bot, {:.0}% top by 10 minutes)",
             kpis.jg_prox_bot_10m, kpis.jg_prox_top_10m
         )
     } else {
         format!(
-            "balanced split-map pathing ({:.0}% top / {:.0}% bot @10m)",
+            "splits time evenly ({:.0}% top, {:.0}% bot by 10 minutes)",
             kpis.jg_prox_top_10m, kpis.jg_prox_bot_10m
         )
     };
     brief.push(format!(
-        "Jungle & Vision: {} runs {} with {:.2} vision/min and {:.0}% Baron control.",
+        "{}'s jungler {}. Vision score is {:.2} per minute and Baron control {:.0}%.",
         team.code, pathing_bias, kpis.vision_score_per_min, kpis.baron_control_rate
     ));
 
     // 3. Side selection split
     brief.push(format!(
-        "Side Selection Delta: {:.0}% WR on Blue side vs {:.0}% WR on Red side (avg game {:.1}m).",
+        "Win rate is {:.0}% on blue side and {:.0}% on red side. Average game length is {:.1} minutes.",
         kpis.blue_side_win_rate, kpis.red_side_win_rate, kpis.avg_game_duration_min
     ));
 
@@ -280,7 +280,7 @@ fn generate_coach_brief(
             target.remaining_signature.join(", ")
         };
         brief.push(format!(
-            "Game 4–5 Fearless Pinch Target: {} ({}) drops to {} comfort pick(s) after Game 3 ({rem}) — Phase 1 target-banning breaks their comp structure.",
+            "For Games 4 and 5, target {} ({}) in the first ban phase. Comfort picks left after Game 3: {} ({rem}).",
             target.player_handle,
             target.role.as_str(),
             target.viable_comfort_count

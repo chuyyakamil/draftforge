@@ -2,7 +2,7 @@
 name = "draftforge-server"
 version = "0.1.0"
 edition = "2024"
-description = "DraftForge — Quantitative League of Legends Fearless Draft Bo5 & Macro Scouting Engine powered by GRID Esports data"
+description = "Fearless Bo5 draft analysis for League of Legends, with GRID Esports data"
 license = "MIT"
 repository = "https://github.com/chuyyakamil/draftforge"
 homepage = "https://draftforge.kamilsolutions.live"

@@ -57,7 +57,7 @@ export function App() {
       setEvaluation(pre.evaluation);
       setHistory([]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load series context');
+      setError(err instanceof Error ? err.message : 'Could not load this series');
     } finally {
       setBusy(false);
     }
@@ -85,7 +85,7 @@ export function App() {
         }
       } catch (err) {
         if (active) {
-          setError(err instanceof Error ? err.message : 'Unable to reach DraftForge API');
+          setError(err instanceof Error ? err.message : 'Could not reach the DraftForge API');
         }
       } finally {
         if (active) setLoading(false);
@@ -111,7 +111,7 @@ export function App() {
       setEvaluation(pre.evaluation);
       setHistory([]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load preset');
+      setError(err instanceof Error ? err.message : 'Could not load this scenario');
     } finally {
       setBusy(false);
     }
@@ -143,7 +143,7 @@ export function App() {
       setDraftState(res.state);
       setEvaluation(res.evaluation);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Auto-step failed');
+      setError(err instanceof Error ? err.message : 'Could not apply the top recommendation');
     } finally {
       setBusy(false);
     }
@@ -193,7 +193,7 @@ export function App() {
   };
 
   return (
-    <div className="app-shell">
+    <div>
       <TopBar
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -201,17 +201,16 @@ export function App() {
         selectedSeriesId={selectedSeriesId}
         onSelectSeries={handleSelectSeries}
         dataMode={dataMode}
-        championCount={champions.length}
       />
 
       <main className="main-content">
         {loading ? (
-          <div className="panel" style={{ padding: 36, textAlign: 'center', color: 'var(--text-secondary)' }}>
-            Initializing DraftForge Quantitative Engine…
+          <div className="panel muted" role="status">
+            Loading series and champion data
           </div>
         ) : !dossier || !draftState || !evaluation ? (
-          <div className="error-toast" role="alert">
-            <span>{error ?? 'No series data loaded. Verify draftforge-server is running on port 8790.'}</span>
+          <div className="notice" role="alert">
+            <span>{error ?? 'No series data loaded. Check that draftforge-server is running, then reload.'}</span>
           </div>
         ) : activeTab === 'draft' ? (
           <DraftRoom

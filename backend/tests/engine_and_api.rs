@@ -162,7 +162,7 @@ fn fearless_lockout_blocks_prior_game_champions_across_games_2_to_5() {
     let eval = evaluate_draft(&g4, Some(&series)).expect("evaluate game4 preset");
     assert_eq!(eval.globally_locked.len(), 30);
 
-    // Game 1 pick `ksante`, Game 2 pick `sejuani`, Game 3 pick `maokai` must all be blocked!
+    // Game 1 pick `ksante`, Game 2 pick `sejuani`, Game 3 pick `maokai` must all be blocked.
     for (champ, expected_game) in [("ksante", 1), ("sejuani", 2), ("maokai", 3)] {
         let err = apply_step(&g4, champ).expect_err("Fearless-locked champ should be rejected");
         assert_eq!(
@@ -174,7 +174,7 @@ fn fearless_lockout_blocks_prior_game_champions_across_games_2_to_5() {
         );
     }
 
-    // Game 5 Silver Scrapes locks out all 40 champions from Games 1-4!
+    // Game 5 locks out all 40 champions from Games 1-4.
     let g5 = build_preset(&series, "game5-silver-scrapes");
     let eval5 = evaluate_draft(&g5, Some(&series)).expect("evaluate game5 preset");
     assert_eq!(eval5.globally_locked.len(), 40);
@@ -185,6 +185,28 @@ fn fearless_lockout_blocks_prior_game_champions_across_games_2_to_5() {
             locked_in_game: 4
         })
     );
+}
+
+#[test]
+fn following_recommendations_completes_every_preset() {
+    for series in FixtureGridClient::new().series_list() {
+        for preset in [
+            "game1-fresh",
+            "game3-adaptation",
+            "game4-squeeze",
+            "game5-silver-scrapes",
+        ] {
+            let mut state = build_preset(series, preset);
+            let mut eval = evaluate_draft(&state, Some(series)).expect("evaluate preset");
+            while !eval.is_complete {
+                let top = eval.recommendations.first().unwrap_or_else(|| {
+                    panic!("{} {preset} stuck at step {}", series.id, eval.step)
+                });
+                state = apply_step(&state, &top.champion_id).expect("apply top recommendation");
+                eval = evaluate_draft(&state, Some(series)).expect("evaluate step");
+            }
+        }
+    }
 }
 
 #[test]
@@ -200,14 +222,14 @@ fn duplicate_pick_or_ban_in_same_game_is_rejected() {
 
 #[test]
 fn role_coverage_rejects_impossible_role_stacking_and_allows_flex() {
-    // Flex assignment: Aurora (Mid/Top) + Azir (Mid) => Aurora flexes Top, Azir takes Mid!
+    // Flex assignment: Aurora (Mid/Top) + Azir (Mid) => Aurora flexes Top, Azir takes Mid.
     let flex_picks = vec!["aurora".to_string(), "azir".to_string()];
     let assigned = assign_roles(&flex_picks, None).expect("flex pair must be assignable");
     let roles: HashSet<Role> = assigned.iter().map(|a| a.role).collect();
     assert!(roles.contains(&Role::Top));
     assert!(roles.contains(&Role::Mid));
 
-    // Stacking two Bot-only ADCs (`kalista` + `jinx`) must fail role coverage!
+    // Stacking two Bot-only ADCs (`kalista` + `jinx`) must fail role coverage.
     let series = c9_series();
     let mut state = build_preset(&series, "game1-fresh");
     for c in ["yone", "azir", "sejuani", "nocturne", "ashe", "xayah"] {
@@ -356,7 +378,7 @@ fn ap_ad_damage_balance_penalizes_mono_damage_comp() {
             "ashe".into(),
         ],
     };
-    // Remove shared pick `renekton` so state is legal!
+    // Remove shared pick `renekton` so state is legal.
     let mut state = mono_ad;
     state.red_picks[0] = "gnar".into();
     let eval = evaluate_draft(&state, None).unwrap();
@@ -375,7 +397,7 @@ fn pool_squeeze_score_rises_sharply_in_game_4_when_enemy_pool_pinched() {
     let g1 = build_preset(&series, "game1-fresh");
     let g4 = build_preset(&series, "game4-squeeze");
 
-    // Massu's Varus, Ashe, Jhin are ALL locked in Games 1-3; Ziggs is one of his last Bot comfort picks in Game 4!
+    // Massu's Varus, Ashe, Jhin are ALL locked in Games 1-3; Ziggs is one of his last Bot comfort picks in Game 4.
     let fly = series.roster_for_code("FLY");
     let sq_g1 = compute_pool_squeeze_score(&g1, ActionKind::Pick, "ziggs", fly, &[Role::Bot]);
     let sq_g4 = compute_pool_squeeze_score(&g4, ActionKind::Pick, "ziggs", fly, &[Role::Bot]);

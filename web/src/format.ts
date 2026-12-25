@@ -1,0 +1,10 @@
+export function signed(value: number, digits = 1): string {
+  const text = value.toFixed(digits);
+  if (Number(text) === 0) return text.replace('-', '');
+  return value > 0 ? `+${text}` : text;
+}
+
+export function sentenceCase(value: string): string {
+  const lower = value.replace(/_/g, ' ').toLowerCase();
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}

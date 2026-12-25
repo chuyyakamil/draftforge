@@ -1,79 +1,98 @@
 # DraftForge
 
-**Live Broadcast Coach War-Room:** [https://draftforge.kamilsolutions.live](https://draftforge.kamilsolutions.live) · **Repository:** [https://github.com/chuyyakamil/draftforge](https://github.com/chuyyakamil/draftforge)
+DraftForge is a draft and scouting tool for League of Legends coaches preparing a Hard Fearless Bo5, where a champion picked in one game is locked for both teams for the rest of the series. It tracks the lockouts, estimates win probability after every pick and ban, and ranks the next move by its effect on this game and on the opponent's remaining champion pool.
 
-**Quantitative League of Legends Fearless Draft Bo5 & Macro Scouting Engine** built for the **Cloud9 × JetBrains: Sky's The Limit Hackathon 2026** (Category 2: League of Legends + Best AI-Powered Workflow Story).
+Built for the Cloud9 x JetBrains "Sky's The Limit" hackathon, category 2 (League of Legends).
 
-## Core Capabilities
+Live demo: https://draftforge.kamilsolutions.live
 
-- **Hard Fearless Bo5 State Machine (`backend/src/engine/fearless.rs`)**:
-  - Enforces official 20-step tournament pick/ban turn order (`B1-R1-B2-R2-B3-R3` bans, `B1-R1-R2-B2-B3-R3` picks, `R4-B4-R5-B5` bans, `R4-B4-B5-R5` picks).
-  - Tracks permanent global champion lockouts across Games 1–5 (`10 → 20 → 30 → 40` depleted champions) and rejects illegal repeats with HTTP `400 FEARLESS_LOCKED`.
-  - Runs optimal bipartite 5-role flex assignment (`TOP / JGL / MID / BOT / SUP`) so flex picks resolve dynamically while impossible role stacks are blocked.
-- **Bayesian Win-Probability & Pool Squeeze Recommender (`backend/src/engine/bayesian.rs`)**:
-  - Transparent 5-factor log-odds model combining **(1) Meta Prior**, **(2) Anti-Symmetric Lane Matchup Delta**, **(3) Composition Synergy & AP/AD Damage Balance**, **(4) Player Champion-Pool Mastery**, and **(5) Game 4–5 Fearless Pool Squeeze Score**.
-  - Evaluates every legal pick/ban counterfactually to return **Top-5 Recommendations** with exact `+ΔWin%`, `Pool Squeeze`, `Counter Edge`, and coach rationale.
-- **GRID Esports GraphQL + Deterministic Bo5 Fixtures (`backend/src/grid/`)**:
-  - Automatically activates `LiveGridClient` targeting `https://api-op.grid.gg/central-data/graphql` and `series-state/graphql` whenever `GRID_API_KEY` is set.
-  - Defaults to `FixtureGridClient` containing **5 complete global 2026 Hard Fearless Bo5 series** (`Cloud9 vs FlyQuest` LTA North, `T1 vs Gen.G` LCK, `G2 vs Fnatic` LEC, `BLG vs TES` LPL, and `Cloud9 vs HLE` First Stand International) with 0 repeated picks per series, player mastery pools, and 5/10/15/20/25-minute objective timelines.
-- **Broadcast Coach War-Room UI (`web/`)**:
-  - **Tab 1 — Fearless Draft Room**: Live Win-Probability split bar, 5-factor delta strip, Blue/Red pick & ban boards, Top-5 clickable AI/Quant recommendations, searchable role-filtered champion pool, dual-team Composition Radar SVG, one-click **Game 4 Fearless Squeeze** & **Game 5 Silver Scrapes** presets, **Interactive Export Draft Report (Download JSON / Copy Markdown Scouting Brief)**, and Global Lockout Tray.
-  - **Tab 2 — Opponent Scouting Dossier**: Automated coach brief, Gold@15 / Voidgrubs / Dragon / Side-Split / Jungle-Proximity KPIs, interactive Gold-Diff & Objective Timeline SVG chart, per-player champion pool heat table, and Game 4 Fearless vulnerability audit.
-  - **Tab 3 — JetBrains AI Workflow**: Live architecture telemetry, 4-iteration RustRover/WebStorm + Junie workflow log, test quality gates, and [WORKFLOW_STORY.md](WORKFLOW_STORY.md) integration for the `$1,000` Best AI-Powered Workflow Story track.
-  - **100% Riot IP Compliant**: Uses original geometric monograms and custom minimalist vector icons — zero copyrighted Riot art assets.
+## Run it
 
-## Architecture
+You need Rust and [Bun](https://bun.sh).
+
+```bash
+cd web && bun install && bun run build
+cd ../backend && cargo run --release
+```
+
+Open http://127.0.0.1:8790. The Rust server serves both the API and the built frontend.
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `PORT` | `8790` | HTTP port |
+| `HOST` | `0.0.0.0` | Bind address |
+| `GRID_API_KEY` | unset | Switches from bundled fixtures to the GRID GraphQL API |
+| `DRAFTFORGE_WEB_DIR` | `web/dist` | Location of the built frontend |
+
+`GRID_CENTRAL_DATA_URL` and `GRID_SERIES_STATE_URL` override the GRID endpoints.
+
+## Data
+
+Without a GRID key the app uses five bundled Bo5 fixtures: C9 vs FLY, T1 vs GEN, G2 vs FNC, BLG vs TES and C9 vs HLE. Each has rosters, champion pools, drafts, objective events and gold at 5-minute intervals. The fixtures are demo data, not official match records. The header shows which source is active.
+
+With `GRID_API_KEY` set, `LiveGridClient` reads series from GRID Central Data and draft state from Series State. Both clients implement the same `GridClient` trait.
+
+## Draft rules
+
+`backend/src/engine/fearless.rs` models one game as 20 ordered actions:
 
 ```text
-GRID Esports GraphQL (or Offline Bo5 Fixtures)
-        │
-        ▼
-backend/ (Rust · Axum · port 8790)
-  ├── grid/      LiveGridClient (GRID_API_KEY) + FixtureGridClient
-  ├── engine/    fearless.rs · bayesian.rs · telemetry.rs
-  ├── data/      60-champion pro-meta catalog & anti-symmetric matchup matrix
-  └── api/       /api/health · /api/series · /api/series/{id}/dossier
-                 /api/draft/preset/{series_id}/{preset}
-                 /api/draft/evaluate · /api/draft/simulate-step
-                 + static serving of web/dist
-        │
-        ▼
-web/ (React 19 · TypeScript · Vite)
-  └── Tactical Dark Coach War-Room UI
+bans   B1 R1 B2 R2 B3 R3
+picks  B1 R1 R2 B2 B3 R3
+bans   R4 B4 R5 B5
+picks  R4 B4 B5 R5
 ```
 
-## Quickstart
+Ten picks lock after each game, so Game 5 opens with 40 champions gone. Only picks lock; bans apply to the current game.
 
-### Build Frontend + Run Single-Binary Local Server
+A team's five picks must cover five roles. Flex champions are assigned by backtracking, so Aurora and Azir resolve to Top and Mid, while Kalista and Jinx are rejected because both only play Bot.
+
+The catalog has 60 champions, which leaves 20 for Game 5. Recommendations skip any move that would leave either team unable to fill a role.
+
+## Win probability model
+
+`backend/src/engine/bayesian.rs` starts from champion win-rate priors and adds evidence as log-odds:
+
+1. Meta: champion base win rate.
+2. Matchup: lane and jungle matchups, antisymmetric between sides.
+3. Synergy: engage, frontline and scaling fit, plus AP/AD balance.
+4. Mastery: the player's comfort and win rate on the champion.
+5. Pool squeeze: comfort picks each team has left in its open roles, weighted more in later games.
+
+The sum goes through a sigmoid and is clamped to 5-95%. The weights are set by hand. They have not been fitted to or calibrated against match results, so use the output to compare options, not as a forecast.
+
+For recommendations, the engine scores every candidate, adds a term for how much it shrinks the opponent's pool, and returns the top five with the reason for each.
+
+## API
+
+| Method | Route | Returns |
+| :--- | :--- | :--- |
+| GET | `/api/health` | Data mode and catalog counts |
+| GET | `/api/champions` | Champion catalog |
+| GET | `/api/series` | Series list |
+| GET | `/api/series/{id}/dossier` | Rosters, macro KPIs, coach brief, game timelines |
+| GET | `/api/draft/preset/{series_id}/{preset}` | Board for `game1-fresh`, `game3-adaptation`, `game4-squeeze` or `game5-silver-scrapes` |
+| POST | `/api/draft/evaluate` | Win probability, factors, recommendations |
+| POST | `/api/draft/simulate-step` | Board after one pick or ban |
+
+Rejected drafts return 400 with a code such as `FEARLESS_LOCKED` or `ROLE_CONFLICT`.
+
+## Tests
 
 ```bash
-cd web && bun install && bun run build && cd ../backend && cargo run --release
+cd backend
+cargo fmt --all --check
+cargo clippy --all-targets -- -D warnings
+cargo test --workspace
+
+cd ../web
+bun run build
 ```
 
-Then open **http://127.0.0.1:8790**.
+The 22 Rust tests cover turn order, lockouts, role assignment, model symmetry and monotonicity, GRID response parsing, fixture integrity and the HTTP routes. One plays the top recommendation from every preset in every series through to a finished draft. `bun run build` type-checks the frontend before bundling.
 
-### Switch to Live GRID Esports API (Zero Code Changes)
-
-```bash
-GRID_API_KEY="your_grid_api_key" cargo run --release --manifest-path backend/Cargo.toml
-```
-
-Check active mode at any time:
-
-```bash
-curl -s http://127.0.0.1:8790/api/health
-```
-
-## Verification
-
-```bash
-# Rust format, clippy, and 21 unit + integration tests
-cd backend && cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo test
-
-# Frontend strict TypeScript check and Vite production bundle
-cd web && bun run typecheck && bun run build
-```
+[WORKFLOW_STORY.md](WORKFLOW_STORY.md) describes how the project was built with RustRover, WebStorm and Junie.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Champion monograms and lane icons are original; the app contains no Riot art. DraftForge is not affiliated with Riot Games, Cloud9 or GRID.

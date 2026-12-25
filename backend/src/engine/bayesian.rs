@@ -7,9 +7,9 @@ use crate::domain::{
     WinProbBreakdown,
 };
 use crate::engine::fearless::{
-    DraftError, assign_roles, current_turn_for_state, global_lockout_map, globally_locked_sorted,
-    legal_champions_for_turn, open_roles_for_picks, total_actions, unavailable_current_game,
-    validate_state,
+    DraftError, assign_roles, current_turn_for_state, draft_stays_completable, global_lockout_map,
+    globally_locked_sorted, legal_champions_for_turn, open_roles_for_picks, total_actions,
+    unavailable_current_game, validate_state,
 };
 
 struct RawScore {
@@ -320,7 +320,7 @@ fn score_raw(
 }
 
 /// Computes Pool Squeeze Score (0..100) for taking or banning `champ_id` against `opponent_roster`.
-/// Captures BOTH immediate open-role starvation AND Game 4-5 Bo5 permanent Fearless depletion!
+/// Captures both immediate open-role starvation AND Game 4-5 Bo5 Fearless depletion.
 pub fn compute_pool_squeeze_score(
     state: &DraftState,
     action: ActionKind,
@@ -438,18 +438,18 @@ fn build_pool_squeeze_alerts(
                 };
                 let message = if remaining.is_empty() {
                     format!(
-                        "{} ({}) has 0 comfort picks left — forced onto off-meta emergency pick.",
+                        "{} ({}) has no comfort picks left.",
                         player.handle,
                         player.role.as_str()
                     )
                 } else {
                     format!(
-                        "{} ({}) down to {} comfort option(s): {} ({} Fearless-locked).",
+                        "{} ({}) has {} of {} comfort picks left: {}.",
                         player.handle,
                         player.role.as_str(),
                         remaining.len(),
-                        remaining.join(", "),
-                        locked_comfort.len()
+                        remaining.len() + locked_comfort.len(),
+                        remaining.join(", ")
                     )
                 };
                 out.push(PoolSqueezeAlert {
@@ -479,7 +479,7 @@ fn build_pool_squeeze_alerts(
 }
 
 /// Evaluates any Fearless Bo5 draft state: Bayesian win probability, 5-factor breakdown,
-/// composition radars, pool-squeeze warnings, and Top-5 quantitative pick/ban recommendations.
+/// composition radars, pool-squeeze warnings, and top-5 pick/ban recommendations.
 pub fn evaluate_draft(
     state: &DraftState,
     series: Option<&SeriesData>,
@@ -505,7 +505,7 @@ pub fn evaluate_draft(
         .map(|t| legal_champions_for_turn(state, t))
         .unwrap_or_default();
 
-    // Scale log-odds components proportionally into interpretable percentage-point deltas from 50%.
+    // Scale log-odds components proportionally into percentage-point deltas from 50%.
     let net_from_50 = base.blue_win_prob - 50.0;
     let total_logit =
         base.l_meta + base.l_matchup + base.l_synergy + base.l_mastery + base.l_squeeze;
@@ -591,9 +591,20 @@ fn compute_recommendations(
         100.0 - base.blue_win_prob
     };
 
-    let mut scored: Vec<Recommendation> = Vec::with_capacity(legal_champions.len());
+    // The 60-champion catalog runs short of roles in Game 5, so skip moves that strand a side.
+    let completable: Vec<&String> = legal_champions
+        .iter()
+        .filter(|cid| draft_stays_completable(state, turn, cid))
+        .collect();
+    let candidates = if completable.is_empty() {
+        legal_champions.iter().collect()
+    } else {
+        completable
+    };
 
-    for cid in legal_champions {
+    let mut scored: Vec<Recommendation> = Vec::with_capacity(candidates.len());
+
+    for cid in candidates {
         let Some(champ) = catalog.get(cid) else {
             continue;
         };
@@ -672,7 +683,7 @@ fn compute_recommendations(
                 )
             }
             ActionKind::Ban => {
-                // Counterfactual ban valuation: measure how much EV the opponent loses if denied this champion,
+                // Counterfactual ban valuation: measure how much the opponent loses if denied this champion,
                 // plus the immediate Fearless squeeze delta when banning it.
                 let mut sim_ban = state.clone();
                 match turn.side {
@@ -743,7 +754,6 @@ fn compute_recommendations(
                     opponent_roster,
                     cid,
                     denied_threat,
-                    pool_squeeze,
                     opp_can_pick,
                 );
 
@@ -815,29 +825,29 @@ fn build_pick_rationale(
         && mastery >= 1.2
     {
         parts.push(format!(
-            "{} comfort ({:.0}% WR in {}g)",
+            "{} wins {:.0}% over {} games",
             player.handle,
             stat.win_rate * 100.0,
             stat.games
         ));
     }
     if counter >= 1.5 {
-        parts.push(format!("+{counter:.1}% direct lane counter"));
+        parts.push(format!("Gains {counter:.1} pts from lane matchup"));
     }
     if squeeze >= 40.0 {
         let opp_code = opponent_roster.map(|r| r.code.as_str()).unwrap_or("OPP");
         parts.push(format!(
-            "starves {opp_code} Game {}–5 pool (squeeze {squeeze:.0})",
+            "Shrinks {opp_code}'s pool for Games {}-5",
             game_number.min(4)
         ));
     }
     if synergy >= 1.2 {
-        parts.push("upgrades comp synergy & damage profile".to_string());
+        parts.push("Improves composition synergy".to_string());
     }
     if parts.is_empty() {
-        format!("High-EV {champ_name} flex/meta priority with positive win-rate prior.")
+        format!("{champ_name} ranks here on its base win rate.")
     } else {
-        parts.join(" · ")
+        format!("{}.", parts.join(". "))
     }
 }
 
@@ -846,11 +856,10 @@ fn build_ban_rationale(
     opponent_roster: Option<&TeamRoster>,
     cid: &str,
     denied_threat: f64,
-    squeeze: f64,
     opp_can_pick: bool,
 ) -> String {
     if !opp_can_pick {
-        return format!("Low urgency — opponent already filled {champ_name}'s role(s).");
+        return format!("Low priority: the opponent has already filled {champ_name}'s role.");
     }
     if let Some(opp) = opponent_roster
         && let Some((player, stat)) = opp.players.iter().find_map(|p| {
@@ -861,11 +870,11 @@ fn build_ban_rationale(
         })
     {
         return format!(
-            "Denies {}'s {champ_name} ({:.0}% WR, {:.0}% comfort); pinches pool (squeeze {squeeze:.0}, -{denied_threat:.1}% enemy EV).",
+            "Takes {champ_name} from {} ({:.0}% win rate, {:.0}% comfort), worth {denied_threat:.1} pts to them.",
             player.handle,
             stat.win_rate * 100.0,
             stat.comfort * 100.0
         );
     }
-    format!("Removes top meta power pick {champ_name} (-{denied_threat:.1}% enemy draft EV).")
+    format!("Removes {champ_name}, worth {denied_threat:.1} pts to the opponent.")
 }

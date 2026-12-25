@@ -490,6 +490,70 @@ pub fn legal_champions_for_turn(state: &DraftState, turn: &TurnSpec) -> Vec<Stri
         .collect()
 }
 
+/// Whether both teams can still fill all five roles once `champion_id` is picked or banned.
+pub fn draft_stays_completable(state: &DraftState, turn: &TurnSpec, champion_id: &str) -> bool {
+    let mut blue = state.blue_picks.clone();
+    let mut red = state.red_picks.clone();
+    match (turn.action, turn.side) {
+        (ActionKind::Pick, Side::Blue) => blue.push(champion_id.to_string()),
+        (ActionKind::Pick, Side::Red) => red.push(champion_id.to_string()),
+        (ActionKind::Ban, _) => {}
+    }
+
+    let locked = global_lockout_map(state);
+    let used = unavailable_current_game(state);
+    let mut champs: Vec<(&[Role], Option<usize>)> = Vec::new();
+    for champ in ChampionCatalog::global().all() {
+        let side = if blue.contains(&champ.id) {
+            Some(0)
+        } else if red.contains(&champ.id) {
+            Some(1)
+        } else if locked.contains_key(&champ.id)
+            || used.contains(&champ.id)
+            || champ.id == champion_id
+        {
+            continue;
+        } else {
+            None
+        };
+        champs.push((&champ.roles, side));
+    }
+
+    // Bipartite matching: ten (side, role) slots against drafted and still-available champions.
+    fn place(
+        slot: (usize, Role),
+        champs: &[(&[Role], Option<usize>)],
+        owner: &mut [Option<(usize, Role)>],
+        seen: &mut [bool],
+    ) -> bool {
+        for (i, (roles, side)) in champs.iter().enumerate() {
+            if seen[i] || side.is_some_and(|s| s != slot.0) || !roles.contains(&slot.1) {
+                continue;
+            }
+            seen[i] = true;
+            if owner[i].is_none_or(|prev| place(prev, champs, owner, seen)) {
+                owner[i] = Some(slot);
+                return true;
+            }
+        }
+        false
+    }
+
+    let mut owner = vec![None; champs.len()];
+    [0, 1].into_iter().all(|side| {
+        [Role::Top, Role::Jgl, Role::Mid, Role::Bot, Role::Sup]
+            .into_iter()
+            .all(|role| {
+                place(
+                    (side, role),
+                    &champs,
+                    &mut owner,
+                    &mut vec![false; champs.len()],
+                )
+            })
+    })
+}
+
 /// Validates and applies a single pick or ban step to `state`, returning the updated `DraftState`.
 pub fn apply_step(state: &DraftState, champion_id: &str) -> Result<DraftState, DraftError> {
     validate_state(state, true)?;
@@ -586,7 +650,7 @@ pub fn build_preset(series: &SeriesData, preset: &str) -> DraftState {
                 blue_picks: Vec::new(),
                 red_picks: Vec::new(),
             };
-            // Pre-apply Phase 1 bans + B1 pick from Game 3 so coaches enter right at R1 response!
+            // Pre-apply Phase 1 bans + B1 pick from Game 3 so the board opens on the R1 response.
             if let Some(g3) = game3 {
                 let step_champs = [
                     g3.blue_bans.first(),
@@ -623,7 +687,7 @@ pub fn build_preset(series: &SeriesData, preset: &str) -> DraftState {
                 blue_picks: Vec::new(),
                 red_picks: Vec::new(),
             };
-            // Pre-apply Phase 1 bans + B1, R1, R2 so coach immediately faces a high-pressure Game 4 B2 Fearless squeeze decision!
+            // Pre-apply Phase 1 bans + B1, R1, R2 so the board opens on the B2 pick.
             if let Some(g4) = game4 {
                 let step_champs = [
                     g4.blue_bans.first(),
