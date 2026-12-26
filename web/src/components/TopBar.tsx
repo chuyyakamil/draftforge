@@ -55,13 +55,14 @@ export function TopBar({
       >
         {seriesList.map((s) => (
           <option key={s.id} value={s.id}>
-            {s.team_a_code} vs {s.team_b_code} ({s.score_a}-{s.score_b}), {s.tournament}
+            {s.team_a_code} vs {s.team_b_code} {s.games_played > 0 ? `(${s.score_a}-${s.score_b}), ` : ''}
+            {s.tournament}
           </option>
         ))}
       </select>
 
       <span className="data-source">
-        {dataMode === 'live_grid' ? 'Data: GRID live' : 'Demo data (synthetic fixtures, not live stats)'}
+        {dataMode === 'live_grid' ? 'Data: GRID live' : 'Synthetic demo data'}
       </span>
     </header>
   );

@@ -343,6 +343,17 @@ p {
   transition: width 200ms ease-out;
 }
 
+.prob-range {
+  position: absolute;
+  inset-block: 0;
+  background: rgb(255 255 255 / 0.38);
+}
+
+.range-line {
+  margin-top: 6px;
+  text-align: center;
+}
+
 .prob-bar::after {
   content: '';
   position: absolute;
@@ -558,12 +569,22 @@ p {
 
 .rec-metrics {
   display: grid;
-  grid-template-columns: repeat(3, 72px);
+  grid-template-columns: repeat(4, 82px);
   text-align: right;
 }
 
 .rec-metrics > span > span {
   display: block;
+}
+
+.board-strip {
+  display: none;
+}
+
+.rec-stability {
+  margin-bottom: 12px;
+  color: var(--ink-2);
+  font-size: 13px;
 }
 
 /* Champion picker */
@@ -709,6 +730,14 @@ p {
 
 .comp-table td {
   padding-block: 4px;
+}
+
+.comp-table th.t-blue {
+  color: var(--blue-text);
+}
+
+.comp-table th.t-red {
+  color: var(--red-text);
 }
 
 /* Lockouts */
@@ -1020,6 +1049,13 @@ code {
     margin-left: 0;
   }
 
+  .board-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    font-size: 13px;
+  }
+
   .draft-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1032,7 +1068,8 @@ code {
 
   .rec-metrics {
     grid-column: 3;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
     margin-top: 6px;
     text-align: left;
   }

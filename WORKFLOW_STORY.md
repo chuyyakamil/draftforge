@@ -26,13 +26,15 @@ Goal: score a draft from factors a coach can inspect, without asking a language 
 
 Files: `backend/src/engine/bayesian.rs`, a five-factor log-odds model covering meta, matchup, synergy, mastery and pool squeeze. The weights are set by hand.
 
-The tests check properties of the model. Swapping sides gives probabilities that sum to 100%. Poppy scores above Lee Sin into Vi. A composition with one damage type is penalized. The squeeze score rises once an opposing ADC's top three picks are locked.
+The tests check properties of the model. Swapping sides gives probabilities that sum to 100%. Poppy scores above Lee Sin into Vi. A composition with one damage type is penalized. The squeeze score rises once an opposing ADC's top three picks are locked. The win probability range always contains the estimate.
 
 ## Step 3: GRID client and fixtures (RustRover, `backend/`)
 
 Goal: read GRID data when a key is present, and work offline when it is not.
 
 Files: `backend/src/grid/`, a `GridClient` trait with two implementations. `live.rs` calls Central Data and Series State with an `x-api-key` header. `fixture.rs` holds five synthetic Bo5 series: C9 vs FLY, T1 vs GEN, G2 vs FNC, BLG vs TES and C9 vs HLE. The team and player names are real; the results and stats are made up.
+
+`grid_series_reports_only_what_grid_sent` checks that fields GRID does not send stay empty.
 
 Checked by `fixture_series_strictly_obey_hard_fearless_across_all_games`, which fails if any champion repeats within a series.
 
@@ -62,4 +64,4 @@ Checked by `tsc --noEmit` and a production build served by the Axum binary. `tsc
    bun run build
    ```
 
-The suite has 24 Rust tests. They use fixtures and local state, so they need no network or API key.
+The suite has 32 Rust tests. They use fixtures, local state and a loopback server, so they need no internet access or API key.

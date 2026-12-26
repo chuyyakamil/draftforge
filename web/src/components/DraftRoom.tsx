@@ -6,9 +6,10 @@ import type {
   Recommendation,
   Role,
   SeriesDossier,
+  Side,
 } from '../api/client';
 import { buildMarkdownBrief } from '../brief';
-import { sentenceCase, signed } from '../format';
+import { range, sentenceCase, signed } from '../format';
 import { ChampEmblem } from './ChampEmblem';
 import { CompositionChart } from './CompositionChart';
 import { RoleIcon } from './RoleIcon';
@@ -17,10 +18,10 @@ import { SidePanel } from './SidePanel';
 const ROLES: Role[] = ['TOP', 'JGL', 'MID', 'BOT', 'SUP'];
 
 const SCENARIOS = [
-  { preset: 'game1-fresh', game: 1, label: 'Game 1', locked: 0 },
-  { preset: 'game3-adaptation', game: 3, label: 'Game 3', locked: 20 },
-  { preset: 'game4-squeeze', game: 4, label: 'Game 4 Fearless squeeze', locked: 30 },
-  { preset: 'game5-silver-scrapes', game: 5, label: 'Game 5', locked: 40 },
+  { preset: 'game1-fresh', game: 1, label: 'Game 1' },
+  { preset: 'game3-adaptation', game: 3, label: 'Game 3' },
+  { preset: 'game4-squeeze', game: 4, label: 'Game 4 Fearless squeeze' },
+  { preset: 'game5-silver-scrapes', game: 5, label: 'Game 5' },
 ];
 
 interface DraftRoomProps {
@@ -124,6 +125,15 @@ export function DraftRoom({
     }
   };
 
+  const lockedBefore = (game: number) =>
+    dossier.games
+      .filter((g) => g.game_number < game)
+      .reduce((n, g) => n + g.blue_picks.length + g.red_picks.length, 0);
+
+  const { blue_win_prob_low: low, blue_win_prob_high: high, weight_variants: variants } = evaluation;
+  const tolerance = Math.round(evaluation.weight_tolerance * 100);
+  const favored = low > 50 ? draftState.blue_team : high < 50 ? draftState.red_team : null;
+  const top = evaluation.recommendations[0];
   const turn = evaluation.current_turn;
   const actingTeam = turn?.side === 'red' ? draftState.red_team : draftState.blue_team;
   const teamName = (code: string) =>
@@ -151,7 +161,7 @@ export function DraftRoom({
               disabled={busy}
             >
               {s.label}
-              <span className="num small muted">{s.locked} locked</span>
+              <span className="num small muted">{lockedBefore(s.game)} locked</span>
             </button>
           ))}
         </div>
@@ -180,7 +190,7 @@ export function DraftRoom({
             onClick={onAutoStep}
             disabled={evaluation.is_complete || busy}
           >
-            Apply top {turn?.action ?? 'pick'}
+            {top && turn ? `${turn.action === 'ban' ? 'Ban' : 'Pick'} ${top.champion_name}` : 'Draft complete'}
           </button>
           <span className="sr-only" role="status">
             {exported?.text}
@@ -197,11 +207,17 @@ export function DraftRoom({
         </div>
       )}
 
+      {evaluation.data_warning && (
+        <div className="notice" role="status">
+          <span>{evaluation.data_warning}</span>
+        </div>
+      )}
+
       <section className="panel" aria-label="Win probability">
         <div className="winprob">
           <div className="team-prob">
             <span className="team-code">{draftState.blue_team}</span>
-            <span className="prob-pct t-blue">{evaluation.blue_win_prob.toFixed(1)}%</span>
+            <span className="prob-pct t-blue">{Math.round(evaluation.blue_win_prob)}%</span>
             <span className="small muted">Blue side</span>
           </div>
           <div className="winprob-center">
@@ -217,11 +233,16 @@ export function DraftRoom({
             </p>
             <div className="prob-bar" aria-hidden="true">
               <div className="prob-bar-fill" style={{ width: `${evaluation.blue_win_prob}%` }} />
+              <div className="prob-range" style={{ left: `${low}%`, width: `${high - low}%` }} />
             </div>
+            <p className="range-line small muted">
+              {draftState.blue_team} <span className="num">{range(low, high)}</span> if every weight
+              is up to {tolerance}% off
+            </p>
           </div>
           <div className="team-prob red">
             <span className="team-code">{draftState.red_team}</span>
-            <span className="prob-pct t-red">{evaluation.red_win_prob.toFixed(1)}%</span>
+            <span className="prob-pct t-red">{100 - Math.round(evaluation.blue_win_prob)}%</span>
             <span className="small muted">Red side</span>
           </div>
         </div>
@@ -241,6 +262,23 @@ export function DraftRoom({
             </span>
           </span>
         </div>
+      </section>
+
+      <section className="panel board-strip" aria-label="Current board">
+        <BoardRow
+          side="blue"
+          code={draftState.blue_team}
+          picks={draftState.blue_picks}
+          bans={draftState.blue_bans}
+          champMap={champMap}
+        />
+        <BoardRow
+          side="red"
+          code={draftState.red_team}
+          picks={draftState.red_picks}
+          bans={draftState.red_bans}
+          champMap={champMap}
+        />
       </section>
 
       <div className="draft-grid">
@@ -265,11 +303,24 @@ export function DraftRoom({
                     <span className="num">{evaluation.legal_champions.length}</span> legal champions
                   </p>
                 </div>
+                {top && (
+                  <p className="rec-stability">
+                    {turn.action === 'pick'
+                      ? 'Ranked by win points, plus up to 4.5 for shrinking the opposing pool.'
+                      : 'Ranked by win points and what the ban denies, plus up to 6.5 for shrinking the opposing pool.'}{' '}
+                    {top.champion_name} ranks first in{' '}
+                    <span className="num">
+                      {top.first_in} of {variants}
+                    </span>{' '}
+                    checks with the model weights moved {tolerance}% up or down.
+                  </p>
+                )}
                 <div className="rec-list">
                   {evaluation.recommendations.map((rec) => (
                     <RecommendationRow
                       key={rec.champion_id}
                       rec={rec}
+                      variants={variants}
                       champion={champMap.get(rec.champion_id)}
                       disabled={busy}
                       onApply={() => onApplyChampion(rec.champion_id)}
@@ -281,8 +332,7 @@ export function DraftRoom({
               <>
                 <div className="panel-head">
                   <h2 id="rec-title">
-                    {evaluation.blue_win_prob >= 50 ? draftState.blue_team : draftState.red_team}{' '}
-                    favored after draft
+                    {favored ? `${favored} favored after draft` : 'Too close to call after draft'}
                   </h2>
                 </div>
                 <p className="muted">
@@ -348,21 +398,47 @@ export function DraftRoom({
   );
 }
 
+function BoardRow({
+  side,
+  code,
+  picks,
+  bans,
+  champMap,
+}: {
+  side: Side;
+  code: string;
+  picks: string[];
+  bans: string[];
+  champMap: Map<string, Champion>;
+}) {
+  const names = (ids: string[]) => ids.map((id) => champMap.get(id)?.name ?? id).join(', ') || 'None';
+  return (
+    <div>
+      <strong className={`t-${side}`}>{code}</strong>
+      <p>Picks: {names(picks)}</p>
+      <p className="muted">Bans: {names(bans)}</p>
+    </div>
+  );
+}
+
 function RecommendationRow({
   rec,
+  variants,
   champion,
   disabled,
   onApply,
 }: {
   rec: Recommendation;
+  variants: number;
   champion?: Champion;
   disabled: boolean;
   onApply: () => void;
 }) {
   const metrics = [
-    ['Win prob.', signed(rec.delta_win_prob)],
-    ['Squeeze', rec.pool_squeeze_score.toFixed(0)],
-    ['Counter', signed(rec.counter_edge)],
+    ['Win, pts', signed(rec.delta_win_prob)],
+    ['Squeeze /100', rec.pool_squeeze_score.toFixed(0)],
+    ['Counter, pts', signed(rec.counter_edge)],
+    ['In top 5', `${rec.top5_in}/${variants}`],
   ];
   return (
     <button type="button" className="rec-row" onClick={onApply} disabled={disabled}>

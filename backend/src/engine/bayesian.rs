@@ -25,6 +25,102 @@ struct RawScore {
     red_open_roles: Vec<Role>,
 }
 
+const WEIGHT_TOLERANCE: f64 = 0.25;
+// Five model factors plus the pool-squeeze term of the ranking, each low or high.
+const WEIGHT_VARIANTS: u32 = 1 << 6;
+const PICK_SQUEEZE_WEIGHT: f64 = 0.045;
+const BAN_SQUEEZE_WEIGHT: f64 = 0.065;
+const BAN_DENIAL_WEIGHT: f64 = 0.45;
+
+type Factors = [f64; 5];
+type Weights = [f64; 6];
+
+impl RawScore {
+    fn factors(&self) -> Factors {
+        [
+            self.l_meta,
+            self.l_matchup,
+            self.l_synergy,
+            self.l_mastery,
+            self.l_squeeze,
+        ]
+    }
+}
+
+fn blue_prob(logit: f64) -> f64 {
+    sigmoid(logit).clamp(0.05, 0.95) * 100.0
+}
+
+fn blue_prob_range(factors: &Factors) -> (f64, f64) {
+    let total: f64 = factors.iter().sum();
+    let swing = WEIGHT_TOLERANCE * factors.iter().map(|f| f.abs()).sum::<f64>();
+    (blue_prob(total - swing), blue_prob(total + swing))
+}
+
+fn weight_variant(bits: u32) -> Weights {
+    std::array::from_fn(|i| {
+        if bits >> i & 1 == 1 {
+            1.0 + WEIGHT_TOLERANCE
+        } else {
+            1.0 - WEIGHT_TOLERANCE
+        }
+    })
+}
+
+/// What a candidate's ranking score depends on, kept so it can be re-scored under other weights.
+struct EvTerms {
+    after: Factors,
+    /// Board if the opponent takes the champion instead. Bans only.
+    opponent_takes: Option<Factors>,
+    squeeze: f64,
+}
+
+impl EvTerms {
+    fn score(&self, action: ActionKind, side: Side, base: &Factors, w: &Weights) -> f64 {
+        let side_prob = |f: &Factors| {
+            let p = blue_prob(f.iter().zip(w).map(|(f, w)| f * w).sum());
+            if side == Side::Blue { p } else { 100.0 - p }
+        };
+        let now = side_prob(base);
+        let gain = side_prob(&self.after) - now;
+        match action {
+            ActionKind::Pick => gain + self.squeeze * PICK_SQUEEZE_WEIGHT * w[5],
+            ActionKind::Ban => {
+                let denied = self
+                    .opponent_takes
+                    .as_ref()
+                    .map_or(0.0, |f| (now - side_prob(f)).max(0.0));
+                (gain + denied * BAN_DENIAL_WEIGHT).max(0.0)
+                    + self.squeeze * BAN_SQUEEZE_WEIGHT * w[5]
+            }
+        }
+    }
+}
+
+/// Counts, over every weight variant, how often each candidate ranks first and in the top five.
+fn count_rank_stability(
+    scored: &mut [(Recommendation, EvTerms)],
+    action: ActionKind,
+    side: Side,
+    base: &Factors,
+) {
+    for bits in 0..WEIGHT_VARIANTS {
+        let w = weight_variant(bits);
+        let mut order: Vec<(usize, f64)> = scored
+            .iter()
+            .enumerate()
+            .map(|(i, (_, terms))| (i, terms.score(action, side, base, &w)))
+            .collect();
+        // `scored` is already ranked, so a stable sort keeps that order for ties.
+        order.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (place, (i, _)) in order.iter().take(5).enumerate() {
+            let rec = &mut scored[*i].0;
+            rec.top5_in += 1;
+            rec.first_in += u32::from(place == 0);
+        }
+    }
+}
+
 fn sigmoid(x: f64) -> f64 {
     1.0 / (1.0 + (-x).exp())
 }
@@ -170,7 +266,10 @@ fn mastery_score(assigned: &[AssignedPick], roster: Option<&TeamRoster>) -> f64 
     };
     let mut total = 0.0;
     for pick in assigned {
-        if let Some(player) = team.player_by_role(pick.role) {
+        if let Some(player) = team
+            .player_by_role(pick.role)
+            .filter(|p| !p.champion_pool.is_empty())
+        {
             if let Some(stat) = player
                 .champion_pool
                 .iter()
@@ -202,7 +301,10 @@ fn open_role_squeeze_penalty(
     let mut penalty = 0.0;
 
     for &role in open_roles {
-        if let Some(player) = team.player_by_role(role) {
+        if let Some(player) = team
+            .player_by_role(role)
+            .filter(|p| !p.champion_pool.is_empty())
+        {
             let remaining_comfort = player
                 .champion_pool
                 .iter()
@@ -303,7 +405,7 @@ fn score_raw(
     let l_squeeze = red_pen - blue_pen;
 
     let total_logit = l_meta + l_matchup + l_synergy + l_mastery + l_squeeze;
-    let blue_win_prob = (sigmoid(total_logit).clamp(0.05, 0.95)) * 100.0;
+    let blue_win_prob = blue_prob(total_logit);
 
     RawScore {
         blue_win_prob,
@@ -411,7 +513,7 @@ fn build_pool_squeeze_alerts(
                      open_roles: &[Role],
                      out: &mut Vec<PoolSqueezeAlert>| {
         let Some(team) = roster else { return };
-        for player in &team.players {
+        for player in team.players.iter().filter(|p| !p.champion_pool.is_empty()) {
             let locked_comfort: Vec<String> = player
                 .champion_pool
                 .iter()
@@ -543,6 +645,23 @@ pub fn evaluate_draft(
         &base.red_open_roles,
     );
 
+    let (low, high) = blue_prob_range(&base.factors());
+    let blue_pool_data = blue_roster.is_some_and(TeamRoster::has_pool_data);
+    let red_pool_data = red_roster.is_some_and(TeamRoster::has_pool_data);
+    let missing: Vec<&str> = [
+        (blue_pool_data, state.blue_team.as_str()),
+        (red_pool_data, state.red_team.as_str()),
+    ]
+    .into_iter()
+    .filter_map(|(present, code)| (!present).then_some(code))
+    .collect();
+    let data_warning = (!missing.is_empty()).then(|| {
+        format!(
+            "No champion pool data for {}. Mastery and pool squeeze leave them out.",
+            missing.join(" and ")
+        )
+    });
+
     let blue_win_prob = round2(base.blue_win_prob);
     let red_win_prob = round2(100.0 - blue_win_prob);
     let fearless_depletion_pct =
@@ -555,6 +674,13 @@ pub fn evaluate_draft(
         current_turn,
         blue_win_prob,
         red_win_prob,
+        blue_win_prob_low: round2(low),
+        blue_win_prob_high: round2(high),
+        weight_tolerance: WEIGHT_TOLERANCE,
+        weight_variants: WEIGHT_VARIANTS,
+        blue_pool_data,
+        red_pool_data,
+        data_warning,
         breakdown,
         blue_assigned: base.blue_assigned,
         red_assigned: base.red_assigned,
@@ -602,7 +728,8 @@ fn compute_recommendations(
         completable
     };
 
-    let mut scored: Vec<Recommendation> = Vec::with_capacity(candidates.len());
+    let base_factors = base.factors();
+    let mut scored: Vec<(Recommendation, EvTerms)> = Vec::with_capacity(candidates.len());
 
     for cid in candidates {
         let Some(champ) = catalog.get(cid) else {
@@ -620,6 +747,7 @@ fn compute_recommendations(
             ev_score,
             tags,
             rationale,
+            terms,
         ) = match turn.action {
             ActionKind::Pick => {
                 let mut sim = state.clone();
@@ -637,7 +765,12 @@ fn compute_recommendations(
                 let counter = (next.l_matchup - base.l_matchup) * sign * 22.0;
                 let synergy = (next.l_synergy - base.l_synergy) * sign * 22.0;
                 let mastery = (next.l_mastery - base.l_mastery) * sign * 22.0;
-                let ev = delta + pool_squeeze * 0.045;
+                let terms = EvTerms {
+                    after: next.factors(),
+                    opponent_takes: None,
+                    squeeze: pool_squeeze,
+                };
+                let ev = terms.score(turn.action, turn.side, &base_factors, &[1.0; 6]);
 
                 let mut tags = Vec::new();
                 if pool_squeeze >= 42.0 {
@@ -680,6 +813,7 @@ fn compute_recommendations(
                     round2(ev),
                     tags,
                     rationale,
+                    terms,
                 )
             }
             ActionKind::Ban => {
@@ -699,6 +833,7 @@ fn compute_recommendations(
 
                 // How dangerous is this pick if opponent grabs it next?
                 let opp_can_pick = champ.roles.iter().any(|r| opponent_open.contains(r));
+                let mut opponent_takes = None;
                 let (denied_threat, denied_counter, denied_mastery) = if opp_can_pick {
                     let mut sim_opp = state.clone();
                     match turn.side.opponent() {
@@ -709,6 +844,7 @@ fn compute_recommendations(
                         && assign_roles(&sim_opp.red_picks, red_roster).is_some()
                     {
                         let opp_score = score_raw(&sim_opp, blue_roster, red_roster);
+                        opponent_takes = Some(opp_score.factors());
                         let opp_gain = if turn.side == Side::Blue {
                             base.blue_win_prob - opp_score.blue_win_prob
                         } else {
@@ -729,8 +865,13 @@ fn compute_recommendations(
                 };
 
                 let squeeze_delta = after_ban_side_prob - base_side_prob;
-                let effective_delta = (squeeze_delta + denied_threat * 0.45).max(0.0);
-                let ev = effective_delta + pool_squeeze * 0.065;
+                let effective_delta = (squeeze_delta + denied_threat * BAN_DENIAL_WEIGHT).max(0.0);
+                let terms = EvTerms {
+                    after: after_ban.factors(),
+                    opponent_takes,
+                    squeeze: pool_squeeze,
+                };
+                let ev = terms.score(turn.action, turn.side, &base_factors, &[1.0; 6]);
 
                 let mut tags = Vec::new();
                 if pool_squeeze >= 45.0 {
@@ -766,11 +907,12 @@ fn compute_recommendations(
                     round2(ev),
                     tags,
                     rationale,
+                    terms,
                 )
             }
         };
 
-        scored.push(Recommendation {
+        let rec = Recommendation {
             rank: 0,
             champion_id: champ.id.clone(),
             champion_name: champ.name.clone(),
@@ -784,22 +926,30 @@ fn compute_recommendations(
             synergy_edge,
             mastery_edge,
             ev_score,
+            first_in: 0,
+            top5_in: 0,
             rationale,
             tags,
-        });
+        };
+        scored.push((rec, terms));
     }
 
-    scored.sort_by(|a, b| {
+    scored.sort_by(|(a, _), (b, _)| {
         b.ev_score
             .total_cmp(&a.ev_score)
             .then_with(|| b.delta_win_prob.total_cmp(&a.delta_win_prob))
             .then_with(|| a.champion_id.cmp(&b.champion_id))
     });
-    scored.truncate(5);
-    for (idx, rec) in scored.iter_mut().enumerate() {
-        rec.rank = idx + 1;
-    }
+    count_rank_stability(&mut scored, turn.action, turn.side, &base_factors);
     scored
+        .into_iter()
+        .take(5)
+        .enumerate()
+        .map(|(idx, (rec, _))| Recommendation {
+            rank: idx + 1,
+            ..rec
+        })
+        .collect()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -841,7 +991,8 @@ fn build_pick_rationale(
             game_number.min(4)
         ));
     }
-    if synergy >= 1.2 {
+    // Every synergy pick already carries the comp synergy tag.
+    if synergy >= 1.2 && parts.is_empty() {
         parts.push("Improves composition synergy".to_string());
     }
     if parts.is_empty() {

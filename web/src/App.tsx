@@ -7,6 +7,7 @@ import {
   fetchPreset,
   fetchSeries,
   simulateStep,
+  simulateToEnd,
   type Champion,
   type DataMode,
   type DraftEvaluation,
@@ -154,20 +155,10 @@ export function App() {
     setBusy(true);
     setError(null);
     try {
-      let curState = draftState;
-      let curEval = evaluation;
-      const trail: DraftState[] = [];
-      let guard = 0;
-      while (!curEval.is_complete && guard < 20) {
-        trail.push(curState);
-        const res = await simulateStep(curState, undefined, true);
-        curState = res.state;
-        curEval = res.evaluation;
-        guard += 1;
-      }
-      setHistory((prev) => [...prev, ...trail]);
-      setDraftState(curState);
-      setEvaluation(curEval);
+      const res = await simulateToEnd(draftState);
+      setHistory((prev) => [...prev, ...res.history]);
+      setDraftState(res.state);
+      setEvaluation(res.evaluation);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Simulation failed');
     } finally {

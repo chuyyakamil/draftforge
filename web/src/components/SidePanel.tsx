@@ -20,6 +20,7 @@ export function SidePanel({ side, teamName, draftState, evaluation, champMap }: 
   const picks = isBlue ? draftState.blue_picks : draftState.red_picks;
   const assigned = isBlue ? evaluation.blue_assigned : evaluation.red_assigned;
   const openRoles = isBlue ? evaluation.blue_open_roles : evaluation.red_open_roles;
+  const hasPools = isBlue ? evaluation.blue_pool_data : evaluation.red_pool_data;
   const alerts = evaluation.pool_squeeze_alerts.filter((a) => a.side === side);
   const prefix = isBlue ? 'B' : 'R';
   const turn = evaluation.current_turn;
@@ -84,9 +85,11 @@ export function SidePanel({ side, teamName, draftState, evaluation, champMap }: 
                   <div className="row-between small muted">
                     <span>{pick.player_handle ?? 'Unassigned'}</span>
                     <span className="num">
-                      {pick.comfort === null
-                        ? 'Off-pool'
-                        : `${Math.round(pick.comfort * 100)}% comfort`}
+                      {pick.comfort !== null
+                        ? `${Math.round(pick.comfort * 100)}% comfort`
+                        : hasPools
+                          ? 'Off-pool'
+                          : 'No pool data'}
                     </span>
                   </div>
                 </div>

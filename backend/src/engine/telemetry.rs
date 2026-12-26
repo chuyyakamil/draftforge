@@ -41,6 +41,7 @@ fn build_team_dossier(series: &SeriesData, team: &TeamRoster) -> TeamDossier {
 
 pub fn compute_macro_kpis(series: &SeriesData, team_code: &str) -> MacroKpis {
     let mut games_analyzed = 0usize;
+    let mut telemetry_games = 0usize;
     let mut gdiff_15_sum = 0.0;
     let mut ahead_15_games = 0usize;
     let mut ahead_15_wins = 0usize;
@@ -80,19 +81,23 @@ pub fn compute_macro_kpis(series: &SeriesData, team_code: &str) -> MacroKpis {
                 if won {
                     blue_wins += 1;
                 }
-                vision_sum += g.blue_vision_per_min;
-                jg_top_sum += g.blue_jg_prox_top_10m;
-                jg_bot_sum += g.blue_jg_prox_bot_10m;
+                vision_sum += g.blue_vision_per_min.unwrap_or_default();
+                jg_top_sum += g.blue_jg_prox_top_10m.unwrap_or_default();
+                jg_bot_sum += g.blue_jg_prox_bot_10m.unwrap_or_default();
             }
             Side::Red => {
                 red_games += 1;
                 if won {
                     red_wins += 1;
                 }
-                vision_sum += g.red_vision_per_min;
-                jg_top_sum += g.red_jg_prox_top_10m;
-                jg_bot_sum += g.red_jg_prox_bot_10m;
+                vision_sum += g.red_vision_per_min.unwrap_or_default();
+                jg_top_sum += g.red_jg_prox_top_10m.unwrap_or_default();
+                jg_bot_sum += g.red_jg_prox_bot_10m.unwrap_or_default();
             }
+        }
+
+        if !g.timeline.is_empty() {
+            telemetry_games += 1;
         }
 
         if let Some(p15) = g.timeline.iter().find(|t| t.minute == 15) {
@@ -109,13 +114,13 @@ pub fn compute_macro_kpis(series: &SeriesData, team_code: &str) -> MacroKpis {
             }
         }
 
-        if g.first_grubs_side == side {
+        if g.first_grubs_side == Some(side) {
             first_grubs_takes += 1;
             if won {
                 first_grubs_wins += 1;
             }
         }
-        if g.first_dragon_side == side {
+        if g.first_dragon_side == Some(side) {
             first_dragon_takes += 1;
             if won {
                 first_dragon_wins += 1;
@@ -149,22 +154,24 @@ pub fn compute_macro_kpis(series: &SeriesData, team_code: &str) -> MacroKpis {
     };
 
     let n = games_analyzed.max(1) as f64;
+    let tn = telemetry_games.max(1) as f64;
     MacroKpis {
         team_code: team_code.to_string(),
         games_analyzed,
-        gold_diff_15_avg: round1(gdiff_15_sum / n),
+        telemetry_games,
+        gold_diff_15_avg: round1(gdiff_15_sum / tn),
         gold_lead_15_win_rate: pct(ahead_15_wins, ahead_15_games),
-        first_grubs_rate: pct(first_grubs_takes, games_analyzed),
+        first_grubs_rate: pct(first_grubs_takes, telemetry_games),
         first_grubs_win_conversion: pct(first_grubs_wins, first_grubs_takes),
-        first_dragon_rate: pct(first_dragon_takes, games_analyzed),
+        first_dragon_rate: pct(first_dragon_takes, telemetry_games),
         first_dragon_win_conversion: pct(first_dragon_wins, first_dragon_takes),
         baron_control_rate: pct(team_barons as usize, total_barons_series as usize),
         blue_side_win_rate: pct(blue_wins, blue_games),
         red_side_win_rate: pct(red_wins, red_games),
         avg_game_duration_min: round1((duration_sec_sum / n) / 60.0),
-        vision_score_per_min: round2(vision_sum / n),
-        jg_prox_top_10m: round1(jg_top_sum / n),
-        jg_prox_bot_10m: round1(jg_bot_sum / n),
+        vision_score_per_min: round2(vision_sum / tn),
+        jg_prox_top_10m: round1(jg_top_sum / tn),
+        jg_prox_bot_10m: round1(jg_bot_sum / tn),
         gold_lead_15_wins: ahead_15_wins,
         gold_lead_15_games: ahead_15_games,
         first_grubs_takes,
@@ -196,6 +203,7 @@ fn compute_fearless_vulnerabilities(
 
     team.players
         .iter()
+        .filter(|p| !p.champion_pool.is_empty())
         .map(|p| {
             let locked_out_count = p
                 .champion_pool
@@ -236,44 +244,50 @@ fn generate_coach_brief(
 ) -> Vec<String> {
     let mut brief = Vec::new();
 
-    // 1. Objective tempo & gold@15 conversion
-    let g15_sign = if kpis.gold_diff_15_avg >= 0.0 {
-        "+"
-    } else {
-        ""
-    };
-    brief.push(format!(
+    if kpis.telemetry_games > 0 {
+        // 1. Objective tempo & gold@15 conversion
+        let g15_sign = if kpis.gold_diff_15_avg >= 0.0 {
+            "+"
+        } else {
+            ""
+        };
+        brief.push(format!(
         "{} averages {g15_sign}{:.0} gold at 15 and won {} of {} games when ahead there. They took first Voidgrubs in {} of {} games and won {} of those.",
         team.code,
         kpis.gold_diff_15_avg,
         kpis.gold_lead_15_wins,
         kpis.gold_lead_15_games,
         kpis.first_grubs_takes,
-        kpis.games_analyzed,
+        kpis.telemetry_games,
         kpis.first_grubs_wins
     ));
 
-    // 2. Jungle proximity & vision identity
-    let pathing_bias = if kpis.jg_prox_top_10m > kpis.jg_prox_bot_10m + 2.0 {
-        format!(
-            "paths toward top ({:.0}% top, {:.0}% bot by 10 minutes)",
-            kpis.jg_prox_top_10m, kpis.jg_prox_bot_10m
-        )
-    } else if kpis.jg_prox_bot_10m > kpis.jg_prox_top_10m + 2.0 {
-        format!(
-            "paths toward bot ({:.0}% bot, {:.0}% top by 10 minutes)",
-            kpis.jg_prox_bot_10m, kpis.jg_prox_top_10m
-        )
-    } else {
-        format!(
-            "splits time evenly ({:.0}% top, {:.0}% bot by 10 minutes)",
-            kpis.jg_prox_top_10m, kpis.jg_prox_bot_10m
-        )
-    };
-    brief.push(format!(
-        "{}'s jungler {}. Vision score is {:.2} per minute and Barons taken: {} of {}.",
-        team.code, pathing_bias, kpis.vision_score_per_min, kpis.barons_taken, kpis.barons_total
-    ));
+        // 2. Jungle proximity & vision identity
+        let pathing_bias = if kpis.jg_prox_top_10m > kpis.jg_prox_bot_10m + 2.0 {
+            format!(
+                "paths toward top ({:.0}% top, {:.0}% bot by 10 minutes)",
+                kpis.jg_prox_top_10m, kpis.jg_prox_bot_10m
+            )
+        } else if kpis.jg_prox_bot_10m > kpis.jg_prox_top_10m + 2.0 {
+            format!(
+                "paths toward bot ({:.0}% bot, {:.0}% top by 10 minutes)",
+                kpis.jg_prox_bot_10m, kpis.jg_prox_top_10m
+            )
+        } else {
+            format!(
+                "splits time evenly ({:.0}% top, {:.0}% bot by 10 minutes)",
+                kpis.jg_prox_top_10m, kpis.jg_prox_bot_10m
+            )
+        };
+        brief.push(format!(
+            "{}'s jungler {}. Vision score is {:.2} per minute and Barons taken: {} of {}.",
+            team.code,
+            pathing_bias,
+            kpis.vision_score_per_min,
+            kpis.barons_taken,
+            kpis.barons_total
+        ));
+    }
 
     // 3. Side selection split
     brief.push(format!(

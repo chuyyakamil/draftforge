@@ -44,7 +44,7 @@ const ITERATIONS = [
 const CHECKS = [
   ['cargo fmt --all --check', 'Rust formatting'],
   ['cargo clippy --workspace --all-targets -- -D warnings', 'Rust lints, with warnings as errors'],
-  ['cargo test --workspace', '24 tests: draft rules, model invariants, fixtures, GraphQL parsing, HTTP routes'],
+  ['cargo test --workspace', '32 tests: draft rules, model invariants, fixtures, GRID parsing and outages, HTTP routes'],
   ['bun run build', 'TypeScript check, then the production bundle'],
 ];
 

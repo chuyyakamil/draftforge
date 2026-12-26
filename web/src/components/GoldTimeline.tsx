@@ -31,7 +31,11 @@ export function GoldTimeline({ games, selected, onSelect }: GoldTimelineProps) {
 
   const game = games[selected] ?? games[0];
   if (!game || game.timeline.length === 0) {
-    return <p className="muted">This series has no timeline data.</p>;
+    return (
+      <section className="panel">
+        <p className="muted">This series has no gold timeline.</p>
+      </section>
+    );
   }
 
   const points = game.timeline;

@@ -7,7 +7,7 @@ import type {
   MacroKpis,
   SeriesDossier,
 } from './api/client';
-import { rate, sentenceCase, signed } from './format';
+import { range, rate, sentenceCase, signed } from './format';
 
 const pickCell = (p?: AssignedPick) =>
   p ? `${p.champion_name} (${p.role}${p.player_handle ? `, ${p.player_handle}` : ''})` : 'Open';
@@ -20,7 +20,9 @@ const compLine = (code: string, r: CompositionRadar) =>
 
 // KPI rates already arrive as 0-100.
 const macroLine = (k: MacroKpis) =>
-  `- ${k.team_code}: ${signed(k.gold_diff_15_avg, 0)} gold at 15, first Voidgrubs ${rate(k.first_grubs_rate, k.first_grubs_takes, k.games_analyzed)}, first dragon ${rate(k.first_dragon_rate, k.first_dragon_takes, k.games_analyzed)}, Barons ${rate(k.baron_control_rate, k.barons_taken, k.barons_total)}, vision ${k.vision_score_per_min.toFixed(2)}/min`;
+  k.telemetry_games === 0
+    ? `- ${k.team_code}: no gold, objective or vision data for this series`
+    : `- ${k.team_code}: ${signed(k.gold_diff_15_avg, 0)} gold at 15, first Voidgrubs ${rate(k.first_grubs_rate, k.first_grubs_takes, k.telemetry_games)}, first dragon ${rate(k.first_dragon_rate, k.first_dragon_takes, k.telemetry_games)}, Barons ${rate(k.baron_control_rate, k.barons_taken, k.barons_total)}, vision ${k.vision_score_per_min.toFixed(2)}/min`;
 
 export function buildMarkdownBrief(
   dossier: SeriesDossier,
@@ -56,12 +58,13 @@ export function buildMarkdownBrief(
     '',
     '## Win probability',
     '',
-    'Factor columns are percentage points relative to 50%.',
+    `The weights are set by hand. With each one up to ${Math.round(evaluation.weight_tolerance * 100)}% off, ${draft.blue_team} lands at ${range(evaluation.blue_win_prob_low, evaluation.blue_win_prob_high)}. Factor columns are percentage points relative to 50%.`,
+    ...(evaluation.data_warning ? ['', evaluation.data_warning] : []),
     '',
     '| Side | Team | Win probability | Meta | Matchup | Synergy | Mastery | Pool squeeze |',
     '| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |',
-    `| Blue | ${draft.blue_team} | ${evaluation.blue_win_prob.toFixed(1)}% | ${factorCells(1)} |`,
-    `| Red | ${draft.red_team} | ${evaluation.red_win_prob.toFixed(1)}% | ${factorCells(-1)} |`,
+    `| Blue | ${draft.blue_team} | ${Math.round(evaluation.blue_win_prob)}% | ${factorCells(1)} |`,
+    `| Red | ${draft.red_team} | ${100 - Math.round(evaluation.blue_win_prob)}% | ${factorCells(-1)} |`,
     '',
     '## Draft',
     '',
@@ -93,12 +96,12 @@ export function buildMarkdownBrief(
       '',
       '## Recommendations for the next action',
       '',
-      '| # | Champion | Role | Win prob. (pts) | Squeeze | Counter (pts) | Rationale |',
-      '| ---: | :--- | :--- | ---: | ---: | ---: | :--- |',
+      '| # | Champion | Role | Win prob. (pts) | Squeeze | Counter (pts) | In top 5 | Rationale |',
+      '| ---: | :--- | :--- | ---: | ---: | ---: | ---: | :--- |',
     );
     for (const r of evaluation.recommendations) {
       lines.push(
-        `| ${r.rank} | ${r.champion_name} | ${r.primary_role} | ${signed(r.delta_win_prob)} | ${r.pool_squeeze_score.toFixed(0)} | ${signed(r.counter_edge)} | ${r.rationale} |`,
+        `| ${r.rank} | ${r.champion_name} | ${r.primary_role} | ${signed(r.delta_win_prob)} | ${r.pool_squeeze_score.toFixed(0)} | ${signed(r.counter_edge)} | ${r.top5_in}/${evaluation.weight_variants} | ${r.rationale} |`,
       );
     }
   }

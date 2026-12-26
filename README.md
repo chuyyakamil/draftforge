@@ -30,7 +30,9 @@ Open http://127.0.0.1:8790. The Rust server serves both the API and the built fr
 
 Without a GRID key the app uses five synthetic Bo5 fixtures: C9 vs FLY, T1 vs GEN, G2 vs FNC, BLG vs TES and C9 vs HLE. Each has rosters, champion pools, drafts, objective events and gold at 5-minute intervals. The team and player names are real, but the results and stats are made up. The header shows which source is active.
 
-With `GRID_API_KEY` set, `LiveGridClient` reads series from GRID Central Data and draft state from Series State. Both clients implement the same `GridClient` trait.
+With `GRID_API_KEY` set, `LiveGridClient` reads series from GRID Central Data and draft state from Series State. Both clients implement the same `GridClient` trait. The live client has only been tested against recorded-format JSON and a local server, not against GRID with a real key.
+
+Series State gives picks, bans, winners, KDA and game length. It gives no champion pools, gold curve or objective order, so in live mode those panels say so, and mastery and pool squeeze are left out of the estimate. Roles are inferred from the champions. Requests time out after 8 seconds and responses are cached for 30. If GRID fails during a draft, the board still scores and shows a warning with the error, and `/api/health` reports `degraded`.
 
 ## Draft rules
 
@@ -61,19 +63,22 @@ The catalog has 60 champions, which leaves 20 for Game 5. Recommendations skip a
 
 The sum goes through a sigmoid and is clamped to 5-95%. The weights are set by hand. They have not been fitted to or calibrated against match results, so use the output to compare options, not as a forecast.
 
+The app shows how much the answer depends on those weights. Next to the estimate is the range it covers when every weight is up to 25% off. The ranking is recomputed for all 64 combinations of the six weights at 25% above or below, and each recommendation shows how many of those keep it in the top five.
+
 For recommendations, the engine scores every candidate, adds a term for how much it shrinks the opponent's pool, and returns the top five with the reason for each.
 
 ## API
 
 | Method | Route | Returns |
 | :--- | :--- | :--- |
-| GET | `/api/health` | Data mode and catalog counts |
+| GET | `/api/health` | Status, data mode and catalog counts |
 | GET | `/api/champions` | Champion catalog |
 | GET | `/api/series` | Series list |
 | GET | `/api/series/{id}/dossier` | Rosters, macro KPIs, coach brief, game timelines |
 | GET | `/api/draft/preset/{series_id}/{preset}` | Board for `game1-fresh`, `game3-adaptation`, `game4-squeeze` or `game5-silver-scrapes` |
 | POST | `/api/draft/evaluate` | Win probability, factors, recommendations |
 | POST | `/api/draft/simulate-step` | Board after one pick or ban |
+| POST | `/api/draft/simulate-to-end` | Finished board, with every step before it |
 
 Rejected drafts return 400 with a code such as `FEARLESS_LOCKED` or `ROLE_CONFLICT`.
 
@@ -89,7 +94,7 @@ cd ../web
 bun run build
 ```
 
-The 24 Rust tests cover turn order, lockouts, role assignment, model symmetry and monotonicity, GRID response parsing, fixture integrity and the HTTP routes. One plays the top recommendation from every preset in every series through to a finished draft. `bun run build` type-checks the frontend before bundling.
+The 32 Rust tests cover turn order, lockouts, role assignment, model symmetry and monotonicity, weight sensitivity, GRID response parsing, timeouts and outages, fixture integrity and the HTTP routes. One plays the top recommendation from every preset in every series through to a finished draft. `bun run build` type-checks the frontend before bundling.
 
 [WORKFLOW_STORY.md](WORKFLOW_STORY.md) maps each part of the code to its checks and explains how to run them in RustRover and WebStorm.
 

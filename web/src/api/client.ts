@@ -74,7 +74,7 @@ export interface PlayerProfile {
   role: Role;
   kda_avg: number;
   kill_participation: number;
-  gold_diff_15_avg: number;
+  gold_diff_15_avg: number | null;
   champion_pool: PlayerChampStat[];
 }
 
@@ -88,6 +88,7 @@ export interface TeamRoster {
 export interface MacroKpis {
   team_code: string;
   games_analyzed: number;
+  telemetry_games: number;
   gold_diff_15_avg: number;
   gold_lead_15_win_rate: number;
   first_grubs_rate: number;
@@ -168,14 +169,14 @@ export interface GameRecord {
   red_picks: RolePick[];
   timeline: TimelinePoint[];
   events: ObjectiveEvent[];
-  first_grubs_side: Side;
-  first_dragon_side: Side;
-  blue_vision_per_min: number;
-  red_vision_per_min: number;
-  blue_jg_prox_top_10m: number;
-  blue_jg_prox_bot_10m: number;
-  red_jg_prox_top_10m: number;
-  red_jg_prox_bot_10m: number;
+  first_grubs_side: Side | null;
+  first_dragon_side: Side | null;
+  blue_vision_per_min: number | null;
+  red_vision_per_min: number | null;
+  blue_jg_prox_top_10m: number | null;
+  blue_jg_prox_bot_10m: number | null;
+  red_jg_prox_top_10m: number | null;
+  red_jg_prox_bot_10m: number | null;
 }
 
 export interface SeriesDossier {
@@ -264,6 +265,8 @@ export interface Recommendation {
   synergy_edge: number;
   mastery_edge: number;
   ev_score: number;
+  first_in: number;
+  top5_in: number;
   rationale: string;
   tags: string[];
 }
@@ -275,6 +278,13 @@ export interface DraftEvaluation {
   current_turn: TurnSpec | null;
   blue_win_prob: number;
   red_win_prob: number;
+  blue_win_prob_low: number;
+  blue_win_prob_high: number;
+  weight_tolerance: number;
+  weight_variants: number;
+  blue_pool_data: boolean;
+  red_pool_data: boolean;
+  data_warning: string | null;
   breakdown: WinProbBreakdown;
   blue_assigned: AssignedPick[];
   red_assigned: AssignedPick[];
@@ -302,6 +312,12 @@ export interface SimulateStepResponse {
   evaluation: DraftEvaluation;
 }
 
+export interface SimulateToEndResponse {
+  state: DraftState;
+  history: DraftState[];
+  evaluation: DraftEvaluation;
+}
+
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     ...init,
@@ -310,9 +326,10 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
       ...(init?.headers ?? {}),
     },
   });
-  const data = await res.json();
-  if (!res.ok) {
-    const msg = typeof data?.error === 'string' ? data.error : `HTTP ${res.status}`;
+  // A proxy in front of the server answers with HTML when the server is down.
+  const data = await res.json().catch(() => null);
+  if (!res.ok || data === null) {
+    const msg = typeof data?.error === 'string' ? data.error : `The server returned HTTP ${res.status}. Try again.`;
     throw new Error(msg);
   }
   return data as T;
@@ -360,5 +377,12 @@ export function simulateStep(
       champion_id: championId ?? null,
       auto_pick: autoPick,
     }),
+  });
+}
+
+export function simulateToEnd(state: DraftState): Promise<SimulateToEndResponse> {
+  return apiJson('/api/draft/simulate-to-end', {
+    method: 'POST',
+    body: JSON.stringify({ state }),
   });
 }

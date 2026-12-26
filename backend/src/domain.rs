@@ -126,7 +126,7 @@ pub struct PlayerProfile {
     pub role: Role,
     pub kda_avg: f64,
     pub kill_participation: f64,
-    pub gold_diff_15_avg: i32,
+    pub gold_diff_15_avg: Option<i32>,
     pub champion_pool: Vec<PlayerChampStat>,
 }
 
@@ -139,6 +139,10 @@ pub struct TeamRoster {
 }
 
 impl TeamRoster {
+    pub fn has_pool_data(&self) -> bool {
+        self.players.iter().any(|p| !p.champion_pool.is_empty())
+    }
+
     pub fn player_by_role(&self, role: Role) -> Option<&PlayerProfile> {
         self.players.iter().find(|p| p.role == role)
     }
@@ -185,14 +189,15 @@ pub struct GameRecord {
     pub red_picks: Vec<RolePick>,
     pub timeline: Vec<TimelinePoint>,
     pub events: Vec<ObjectiveEvent>,
-    pub first_grubs_side: Side,
-    pub first_dragon_side: Side,
-    pub blue_vision_per_min: f64,
-    pub red_vision_per_min: f64,
-    pub blue_jg_prox_top_10m: f64,
-    pub blue_jg_prox_bot_10m: f64,
-    pub red_jg_prox_top_10m: f64,
-    pub red_jg_prox_bot_10m: f64,
+    // None when the source has no objective or tracking data for the game
+    pub first_grubs_side: Option<Side>,
+    pub first_dragon_side: Option<Side>,
+    pub blue_vision_per_min: Option<f64>,
+    pub red_vision_per_min: Option<f64>,
+    pub blue_jg_prox_top_10m: Option<f64>,
+    pub blue_jg_prox_bot_10m: Option<f64>,
+    pub red_jg_prox_top_10m: Option<f64>,
+    pub red_jg_prox_bot_10m: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -269,6 +274,8 @@ pub struct SeriesSummary {
 pub struct MacroKpis {
     pub team_code: String,
     pub games_analyzed: usize,
+    // Games with gold, objective and tracking data; the rates below use only these
+    pub telemetry_games: usize,
     pub gold_diff_15_avg: f64,
     pub gold_lead_15_win_rate: f64,
     pub first_grubs_rate: f64,
@@ -415,6 +422,9 @@ pub struct Recommendation {
     pub synergy_edge: f64,
     pub mastery_edge: f64,
     pub ev_score: f64,
+    // Out of DraftEvaluation::weight_variants
+    pub first_in: u32,
+    pub top5_in: u32,
     pub rationale: String,
     pub tags: Vec<String>,
 }
@@ -427,6 +437,14 @@ pub struct DraftEvaluation {
     pub current_turn: Option<TurnSpec>,
     pub blue_win_prob: f64,
     pub red_win_prob: f64,
+    // Range of blue_win_prob when every factor weight moves by weight_tolerance
+    pub blue_win_prob_low: f64,
+    pub blue_win_prob_high: f64,
+    pub weight_tolerance: f64,
+    pub weight_variants: u32,
+    pub blue_pool_data: bool,
+    pub red_pool_data: bool,
+    pub data_warning: Option<String>,
     pub breakdown: WinProbBreakdown,
     pub blue_assigned: Vec<AssignedPick>,
     pub red_assigned: Vec<AssignedPick>,

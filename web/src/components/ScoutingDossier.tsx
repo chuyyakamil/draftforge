@@ -20,9 +20,10 @@ export function ScoutingDossier({ dossier, champMap }: ScoutingDossierProps) {
   const [gameIdx, setGameIdx] = useState(0);
   const { summary, games } = dossier;
   const { team, kpis, coach_brief, fearless_vulnerabilities } = dossier[scouted];
+  const hasTelemetry = kpis.telemetry_games > 0;
   const pct = (v: number) => `${v.toFixed(0)}%`;
   const riskFor = (handle: string) =>
-    fearless_vulnerabilities.find((v) => v.player_handle === handle)?.risk_level ?? 'STABLE';
+    fearless_vulnerabilities.find((v) => v.player_handle === handle)?.risk_level;
   const champNames = (picks: RolePick[]) =>
     picks.map((p) => champMap.get(p.champion_id)?.name ?? p.champion_id).join(', ');
 
@@ -56,21 +57,21 @@ export function ScoutingDossier({ dossier, champMap }: ScoutingDossierProps) {
       <div className="kpi-grid">
         <div className="kpi">
           <div className="label">Gold@15, average</div>
-          <div className="kpi-value">{signed(kpis.gold_diff_15_avg, 0)}</div>
+          <div className="kpi-value">{hasTelemetry ? signed(kpis.gold_diff_15_avg, 0) : 'n/a'}</div>
           <div className="small muted">
             Wins <span className="num">{rate(kpis.gold_lead_15_win_rate, kpis.gold_lead_15_wins, kpis.gold_lead_15_games)}</span> when ahead
           </div>
         </div>
         <div className="kpi">
           <div className="label">First Voidgrubs</div>
-          <div className="kpi-value">{rate(kpis.first_grubs_rate, kpis.first_grubs_takes, kpis.games_analyzed)}</div>
+          <div className="kpi-value">{rate(kpis.first_grubs_rate, kpis.first_grubs_takes, kpis.telemetry_games)}</div>
           <div className="small muted">
             Wins <span className="num">{rate(kpis.first_grubs_win_conversion, kpis.first_grubs_wins, kpis.first_grubs_takes)}</span> of those
           </div>
         </div>
         <div className="kpi">
           <div className="label">First dragon</div>
-          <div className="kpi-value">{rate(kpis.first_dragon_rate, kpis.first_dragon_takes, kpis.games_analyzed)}</div>
+          <div className="kpi-value">{rate(kpis.first_dragon_rate, kpis.first_dragon_takes, kpis.telemetry_games)}</div>
           <div className="small muted">
             Wins <span className="num">{rate(kpis.first_dragon_win_conversion, kpis.first_dragon_wins, kpis.first_dragon_takes)}</span>, Barons{' '}
             <span className="num">{rate(kpis.baron_control_rate, kpis.barons_taken, kpis.barons_total)}</span>
@@ -98,10 +99,12 @@ export function ScoutingDossier({ dossier, champMap }: ScoutingDossierProps) {
         <div className="kpi">
           <div className="label">Jungle time by 10m, top / bot</div>
           <div className="kpi-value">
-            {pct(kpis.jg_prox_top_10m)} / {pct(kpis.jg_prox_bot_10m)}
+            {hasTelemetry
+              ? `${pct(kpis.jg_prox_top_10m)} / ${pct(kpis.jg_prox_bot_10m)}`
+              : 'n/a'}
           </div>
           <div className="small muted">
-            Vision <span className="num">{kpis.vision_score_per_min.toFixed(2)}</span> per min
+            Vision <span className="num">{hasTelemetry ? kpis.vision_score_per_min.toFixed(2) : 'n/a'}</span> per min
           </div>
         </div>
       </div>
@@ -125,6 +128,9 @@ export function ScoutingDossier({ dossier, champMap }: ScoutingDossierProps) {
             <div className="panel-head">
               <h2 id="risk-title">Champion pools entering Game 4</h2>
             </div>
+            {fearless_vulnerabilities.length === 0 && (
+              <p className="muted">GRID has no champion pool history for this series.</p>
+            )}
             <ul className="risk-list">
               {fearless_vulnerabilities.map((v) => (
                 <li key={v.player_handle}>
@@ -178,10 +184,10 @@ export function ScoutingDossier({ dossier, champMap }: ScoutingDossierProps) {
                   {Math.round(p.kill_participation * 100)}%
                 </td>
                 <td className="num" data-label="Gold@15">
-                  {signed(p.gold_diff_15_avg, 0)}
+                  {p.gold_diff_15_avg === null ? 'n/a' : signed(p.gold_diff_15_avg, 0)}
                 </td>
                 <td data-label="Game 4 risk">
-                  <Risk level={riskFor(p.handle)} />
+                  {riskFor(p.handle) ? <Risk level={riskFor(p.handle) ?? ''} /> : 'n/a'}
                 </td>
                 <td className="wide">
                   <ul className="pool">

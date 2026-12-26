@@ -15,12 +15,13 @@ use draftforge_server::engine::fearless::{
     DraftError, apply_step, assign_roles, build_preset, turn_spec,
 };
 use draftforge_server::engine::telemetry::build_series_dossier;
-use draftforge_server::grid::GridClient;
 use draftforge_server::grid::fixture::FixtureGridClient;
 use draftforge_server::grid::graphql::{
     LOL_TITLE_ID, build_series_list_request, build_series_state_request,
     parse_series_list_response, parse_series_state_response,
 };
+use draftforge_server::grid::live::LiveGridClient;
+use draftforge_server::grid::{GridClient, GridError};
 
 fn c9_series() -> draftforge_server::domain::SeriesData {
     let client = FixtureGridClient::new();
@@ -877,4 +878,237 @@ async fn fixture_series_are_labeled_synthetic() {
             summary.tournament
         );
     }
+}
+
+const GRID_STATE: &str = r#"{"data":{"seriesState":{"id":"g1","teams":[
+  {"id":"t1","name":"Cloud9"},{"id":"t2","name":"FlyQuest"}],
+ "games":[
+  {"sequenceNumber":1,"clock":{"currentSeconds":1840},"teams":[
+   {"id":"t1","side":"blue","won":true,"players":[
+    {"id":"s","name":"Vulcan","kills":0,"deaths":2,"assists":12,"character":{"name":"Rell"}},
+    {"id":"m","name":"Loki","kills":6,"deaths":1,"assists":4,"character":{"name":"Orianna"}},
+    {"id":"t","name":"Thanatos","kills":2,"deaths":2,"assists":6,"character":{"name":"K'Sante"}},
+    {"id":"b","name":"Zven","kills":8,"deaths":0,"assists":4,"character":{"name":"Jinx"}},
+    {"id":"j","name":"Blaber","kills":4,"deaths":1,"assists":9,"character":{"name":"Vi"}}]},
+   {"id":"t2","side":"red","won":false,"players":[
+    {"id":"x","name":"Bwipo","kills":1,"deaths":4,"assists":2,"character":null}]}]},
+  {"sequenceNumber":2,"teams":[
+   {"id":"t1","side":"blue","won":false,"players":[]},
+   {"id":"t2","side":"red","won":false,"players":[]}]}]}}}"#;
+
+#[test]
+fn grid_series_reports_only_what_grid_sent() {
+    let series = parse_series_state_response(GRID_STATE).unwrap();
+
+    assert_eq!(series.games.len(), 1, "game 2 has no winner yet");
+    let game = &series.games[0];
+    assert!(game.timeline.is_empty() && game.events.is_empty());
+    assert!(game.first_grubs_side.is_none() && game.blue_vision_per_min.is_none());
+    assert!(game.red_picks.is_empty(), "no character means no pick");
+
+    let role_of = |id: &str| {
+        let pick = game.blue_picks.iter().find(|p| p.champion_id == id);
+        pick.map(|p| p.role)
+    };
+    assert_eq!(role_of("rell"), Some(Role::Sup));
+    assert_eq!(role_of("orianna"), Some(Role::Mid));
+    assert_eq!(role_of("jinx"), Some(Role::Bot));
+
+    let loki = series.team_a.player_by_role(Role::Mid).unwrap();
+    assert_eq!(loki.handle, "Loki");
+    assert_eq!(loki.kda_avg, 10.0);
+    assert!((loki.kill_participation - 0.5).abs() < 1e-9);
+    assert!(loki.gold_diff_15_avg.is_none() && loki.champion_pool.is_empty());
+
+    let dossier = build_series_dossier(&series, draftforge_server::domain::DataMode::LiveGrid);
+    assert_eq!(dossier.team_a.kpis.telemetry_games, 0);
+    assert_eq!(dossier.team_a.kpis.games_analyzed, 1);
+    assert!(dossier.team_a.fearless_vulnerabilities.is_empty());
+    assert!(
+        dossier
+            .team_a
+            .coach_brief
+            .iter()
+            .all(|l| !l.contains("Voidgrubs") && !l.contains("jungler"))
+    );
+}
+
+#[test]
+fn missing_champion_pools_are_flagged_and_not_scored_as_off_pool() {
+    let series = parse_series_state_response(GRID_STATE).unwrap();
+    let mut state = build_preset(&series, "game1-fresh");
+    for id in ["vi", "azir"] {
+        state.blue_picks.push(id.into());
+    }
+    let eval = evaluate_draft(&state, Some(&series)).unwrap();
+    assert_eq!(eval.breakdown.mastery_delta, 0.0);
+    assert_eq!(eval.breakdown.fearless_squeeze_delta, 0.0);
+    assert!(eval.pool_squeeze_alerts.is_empty());
+    assert!(!eval.blue_pool_data && !eval.red_pool_data);
+    assert!(eval.data_warning.is_some());
+
+    let fixture = c9_series();
+    let full = evaluate_draft(&build_preset(&fixture, "game4-squeeze"), Some(&fixture)).unwrap();
+    assert!(full.blue_pool_data && full.red_pool_data && full.data_warning.is_none());
+}
+
+#[test]
+fn weight_range_brackets_the_estimate_and_mirrors_between_sides() {
+    let series = c9_series();
+    for preset in ["game1-fresh", "game3-adaptation", "game4-squeeze"] {
+        let state = build_preset(&series, preset);
+        let eval = evaluate_draft(&state, Some(&series)).unwrap();
+        assert!(eval.blue_win_prob_low <= eval.blue_win_prob);
+        assert!(eval.blue_win_prob <= eval.blue_win_prob_high);
+    }
+
+    let mut state = build_preset(&series, "game1-fresh");
+    state.blue_picks = vec!["rumble".into(), "vi".into()];
+    state.red_picks = vec!["ksante".into(), "poppy".into()];
+    let blue = evaluate_draft(&state, None).unwrap();
+    std::mem::swap(&mut state.blue_picks, &mut state.red_picks);
+    let red = evaluate_draft(&state, None).unwrap();
+    assert!(blue.blue_win_prob_low < blue.blue_win_prob_high);
+    assert!((blue.blue_win_prob_low + red.blue_win_prob_high - 100.0).abs() < 0.05);
+}
+
+#[tokio::test]
+async fn rank_stability_counts_are_consistent_for_every_preset() {
+    let client = FixtureGridClient::new();
+    for summary in client.list_series().await.unwrap() {
+        let series = client.get_series(&summary.id).await.unwrap();
+        for preset in [
+            "game1-fresh",
+            "game3-adaptation",
+            "game4-squeeze",
+            "game5-silver-scrapes",
+        ] {
+            let eval = evaluate_draft(&build_preset(&series, preset), Some(&series)).unwrap();
+            let recs = &eval.recommendations;
+            assert!(recs.iter().map(|r| r.first_in).sum::<u32>() <= eval.weight_variants);
+            for r in recs {
+                assert!(r.first_in <= r.top5_in && r.top5_in <= eval.weight_variants);
+            }
+            assert!(
+                recs[0].top5_in > 0,
+                "{} {preset}: the top move never makes the top 5",
+                summary.id
+            );
+        }
+    }
+}
+
+struct DownGrid;
+
+#[async_trait::async_trait]
+impl GridClient for DownGrid {
+    fn mode(&self) -> draftforge_server::domain::DataMode {
+        draftforge_server::domain::DataMode::LiveGrid
+    }
+    fn endpoint(&self) -> &str {
+        "http://grid.test"
+    }
+    async fn list_series(
+        &self,
+    ) -> Result<Vec<draftforge_server::domain::SeriesSummary>, GridError> {
+        Err(GridError::Upstream("HTTP 503".into()))
+    }
+    async fn get_series(
+        &self,
+        _id: &str,
+    ) -> Result<draftforge_server::domain::SeriesData, GridError> {
+        Err(GridError::Upstream("HTTP 503".into()))
+    }
+}
+
+async fn call(app: axum::Router, req: Request<Body>) -> (StatusCode, Value) {
+    let res = app.oneshot(req).await.unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+fn post_json(path: &str, body: Value) -> Request<Body> {
+    Request::post(path)
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn grid_outage_is_reported_by_health_and_by_the_evaluation() {
+    let app = build_router(
+        AppState {
+            grid: Arc::new(DownGrid),
+        },
+        None,
+    );
+    let health = Request::get("/api/health").body(Body::empty()).unwrap();
+    let (status, body) = call(app.clone(), health).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["status"], "degraded");
+    assert!(body["grid_error"].as_str().unwrap().contains("503"));
+
+    let state = build_preset(&c9_series(), "game4-squeeze");
+    let (status, body) = call(app, post_json("/api/draft/evaluate", json!(state))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body["data_warning"].as_str().unwrap().contains("503"));
+}
+
+#[tokio::test]
+async fn simulate_to_end_matches_stepping_through_the_top_moves() {
+    let start = build_preset(&c9_series(), "game4-squeeze");
+    let (status, all) = call(
+        test_router(),
+        post_json("/api/draft/simulate-to-end", json!({ "state": start })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(all["evaluation"]["is_complete"], true);
+
+    let mut state = json!(start);
+    for before in all["history"].as_array().unwrap() {
+        assert_eq!(before, &state);
+        let body = json!({ "state": state, "auto_pick": true });
+        let (_, step) = call(test_router(), post_json("/api/draft/simulate-step", body)).await;
+        state = step["state"].clone();
+    }
+    assert_eq!(all["state"], state);
+}
+
+#[tokio::test]
+async fn grid_client_times_out_on_a_silent_server() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let client = LiveGridClient::with_timeout(
+        "key".into(),
+        url.clone(),
+        url,
+        std::time::Duration::from_millis(100),
+    );
+    let err = client.list_series().await.unwrap_err();
+    assert!(err.to_string().contains("in time"), "{err}");
+}
+
+#[tokio::test]
+async fn grid_client_reuses_a_recent_series_response() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let hits = Arc::new(AtomicUsize::new(0));
+    let counter = hits.clone();
+    let app = axum::Router::new().route(
+        "/",
+        axum::routing::post(move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+            async { GRID_STATE }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await });
+
+    let client = LiveGridClient::new("key".into(), url.clone(), url);
+    for _ in 0..3 {
+        assert_eq!(client.get_series("g1").await.unwrap().id, "g1");
+    }
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
 }
